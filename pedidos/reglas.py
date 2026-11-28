@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from . import provincias
 from usuarios.models import (DetallePedido, InventarioDetalle, Objeto, Pedido, PersonalPedido, Reprogramacion,
                              Servicio, Usuario, Vehiculo)
 
@@ -108,8 +109,42 @@ def _validar_direcciones(origen, destino, errores):
             errores[campo] = f'Escribí la dirección de {nombre}.'
         elif len(valor) > MAX_DIRECCION:
             errores[campo] = f'La dirección de {nombre} puede tener hasta {MAX_DIRECCION} caracteres.'
+        elif len(valor.strip()) < 5 or not _con_palabras(valor):
+            errores[campo] = f'Escribí la dirección de {nombre} con la calle y el número.'
     if origen and destino and origen.lower() == destino.lower():
         errores['destino'] = 'El destino tiene que ser distinto del origen.'
+
+
+# cuánto antes hay que pedir: para preparar el camión y el equipo; una mudanza nacional lleva más
+ANTICIPACION_HORAS = 2
+ANTICIPACION_NACIONAL_HORAS = 24
+
+
+def anticipacion_horas(servicio):
+    return ANTICIPACION_NACIONAL_HORAS if provincias.es_nacional(servicio) else ANTICIPACION_HORAS
+
+
+def _validar_anticipacion(principal, fecha, hora, errores):
+    """La mudanza tiene que ser al menos 2 horas después de ahora (24 si es nacional)."""
+    if not principal or not fecha or not hora or 'fecha_servicio' in errores or 'hora_servicio' in errores:
+        return
+    horas = anticipacion_horas(principal)
+    minimo = timezone.now() + timedelta(hours=horas)
+    if inicio_de(fecha, hora) < minimo:
+        # la primera hora de la lista (de 15 en 15 minutos) que ya cumple
+        primera = timezone.localtime(minimo)
+        resto = (-primera.minute) % 15
+        primera = (primera + timedelta(minutes=resto)).replace(second=0, microsecond=0)
+        errores['hora_servicio'] = (f'Con «{principal}» hay que pedir con {horas} horas de anticipación: '
+                                    f'lo más pronto es el {primera:%d/%m} a las {primera:%H:%M}.')
+
+
+def _validar_destino(principal, origen, destino, errores):
+    """«Mudanza nacional» es entre provincias; los demás servicios, dentro de Salta."""
+    if principal and origen and destino and 'origen' not in errores and 'destino' not in errores:
+        mensaje = provincias.error_de_destino(principal, origen, destino)
+        if mensaje:
+            errores['servicio'] = mensaje
 
 
 def _validar_servicios(id_servicio, ids_adicionales, errores):
@@ -208,16 +243,20 @@ def _puntos_validos(puntos):
 
 
 def registrar_pedido(cliente, fecha_servicio, hora_servicio, origen, destino, id_servicio, patente, items,
-                     ids_adicionales=(), puntos=None):
+                     ids_adicionales=(), puntos=None, por_la_empresa=False):
     """Registra el pedido completo (cabecera, servicios e inventario) en una sola
     transacción y lo deja Pendiente. Total = principal según el camión + adicionales a su
-    precio. Si algo no es válido lanza ErrorPedido."""
+    precio. Si algo no es válido lanza ErrorPedido. La anticipación mínima es para el cliente:
+    con por_la_empresa (la mudanza de la demostración) no se controla."""
     errores = {}
     origen, destino = (origen or '').strip(), (destino or '').strip()
     _validar_fecha(fecha_servicio, errores)
     _validar_hora(fecha_servicio, hora_servicio, errores)
     _validar_direcciones(origen, destino, errores)
     principal, adicionales = _validar_servicios(id_servicio, ids_adicionales, errores)
+    if not por_la_empresa:
+        _validar_anticipacion(principal, fecha_servicio, hora_servicio, errores)
+    _validar_destino(principal, origen, destino, errores)
     limpios = _validar_items(items, errores)
     if not patente:
         errores['vehiculo'] = 'Elegí un vehículo.'
@@ -706,6 +745,9 @@ def editar_servicios(id_pedido, id_servicio, ids_adicionales=()):
         pedido = Pedido.objects.select_for_update().select_related('patente_vehiculo').get(pk=id_pedido)
         if pedido.estado not in Pedido.ACTIVOS:
             raise ErrorPedido(f'El pedido N° {pedido.pk} está {pedido.estado.lower()}: no se pueden cambiar los servicios.')
+        mensaje = provincias.error_de_destino(principal, pedido.origen, pedido.destino)
+        if mensaje:
+            raise ErrorPedido({'servicio': mensaje})
         horas = principal.Duracion_horas or MIN_HORAS
         if horas != pedido.duracion_horas:
             if not vehiculos_libres(pedido.inicio, horas, pedido).filter(patente=pedido.patente_vehiculo_id).exists():
@@ -831,6 +873,7 @@ def modificar_pedido(id_pedido, cliente, fecha_servicio, hora_servicio, origen, 
         errores['fecha_servicio'] = f'La fecha nueva tiene que ser con {HORAS_LIMITE_CLIENTE} horas de anticipación.'
     _validar_direcciones(origen, destino, errores)
     principal, adicionales = _validar_servicios(id_servicio, ids_adicionales, errores)
+    _validar_destino(principal, origen, destino, errores)
     limpios = _validar_items(items, errores)
     if not patente:
         errores['vehiculo'] = 'Elegí un vehículo.'

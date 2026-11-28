@@ -22,7 +22,7 @@ RUTA = {'features': [{'geometry': {'type': 'LineString', 'coordinates': [[-65.41
 
 def ors_simulado(url, cuerpo=None):
     """Responde como OpenRouteService: geocodificación por el texto buscado, o la ruta."""
-    if '/geocode/' in url:
+    if '/pelias/' in url:
         for direccion, respuesta in GEOCODIFICADO.items():
             if direccion.replace(' ', '+') in url:
                 return respuesta
@@ -119,7 +119,7 @@ class ComoLlegarTest(BaseVistas):
 
 
 INVERSA = {'features': [{'properties': {'street': 'Avenida Belgrano', 'housenumber': '1250', 'locality': 'Salta',
-                                        'label': 'Avenida Belgrano 1250, Salta, SA, Argentina'}}]}
+                                        'region': 'Salta', 'label': 'Avenida Belgrano 1250, Salta, SA, Argentina'}}]}
 
 
 @override_settings(ORS_API_KEY='clave-de-prueba')
@@ -134,9 +134,20 @@ class ElegirEnElMapaTest(BaseVistas):
         with mock.patch.object(mapa, '_pedir', return_value=INVERSA) as ors:
             datos = self.client.get(self.URL).json()
             self.client.get(self.URL)  # el mismo punto otra vez: sale de la caché
-        self.assertEqual(datos, {'ok': True, 'direccion': 'Avenida Belgrano 1250, Salta'})
+        # entera y en partes, para completar la calle, la localidad y la provincia
+        self.assertEqual(datos, {'ok': True, 'direccion': 'Avenida Belgrano 1250, Salta', 'calle': 'Avenida Belgrano 1250',
+                                 'localidad': 'Salta', 'provincia': 'Salta'})
         self.assertEqual(ors.call_count, 1)
-        self.assertIn('/geocode/reverse?', ors.call_args.args[0])
+        self.assertIn('api.heigit.org/pelias/v1/reverse?', ors.call_args.args[0])
+
+    def test_la_capital_se_llama_como_la_provincia(self):
+        self.entrar(self.cliente.DNI)
+        capital = {'features': [{'properties': {'street': 'Avenida Manuel Belgrano', 'housenumber': '901',
+                                                'county': 'Capital (Salta)', 'region': 'Salta'}}]}
+        with mock.patch.object(mapa, '_pedir', return_value=capital):
+            datos = self.client.get(self.URL).json()
+        self.assertEqual((datos['localidad'], datos['provincia'], datos['direccion']),
+                         ('Salta', 'Salta', 'Avenida Manuel Belgrano 901, Salta'))
 
     def test_sin_calle_usa_la_etiqueta(self):
         self.entrar(self.cliente.DNI)
@@ -167,8 +178,8 @@ class ElegirEnElMapaTest(BaseVistas):
     def test_el_formulario_trae_el_boton_del_mapa(self):
         self.entrar(self.cliente.DNI)
         r = self.client.get('/pedidos/nuevo/')
-        self.assertContains(r, 'data-elegir-en-mapa="id_origen"')
-        self.assertContains(r, 'data-elegir-en-mapa="id_destino"')
+        self.assertContains(r, 'data-elegir-en-mapa="id_calle_origen"')
+        self.assertContains(r, 'data-elegir-en-mapa="id_calle_destino"')
         self.assertContains(r, 'id="modalMapa"')
 
     @override_settings(ORS_API_KEY='')
@@ -224,12 +235,39 @@ class BuscarEnSaltaTest(BaseVistas):
         with self.responder(None, None), self.assertRaises(mapa.ErrorMapa):
             mapa.geocodificar('Calle Inventada 999')
 
+    def test_con_la_localidad_busca_la_calle_cerca_de_ella(self):
+        llamados = []
+
+        def ors(url, cuerpo=None):
+            llamados.append(url)
+            if '/search/structured?' in url:   # dónde queda Cerrillos
+                return {'features': [{'geometry': {'coordinates': [-65.48, -24.90]},
+                                      'properties': {'layer': 'locality', 'region': 'Salta'}}]}
+            return {'features': [{'geometry': {'coordinates': [-65.481, -24.901]},
+                                  'properties': {'label': 'Belgrano 120, Cerrillos, SA, Argentina'}}]}
+        with mock.patch.object(mapa, '_pedir', side_effect=ors):
+            self.assertEqual(mapa.geocodificar('Belgrano 120, Cerrillos, Salta'),
+                             (-65.481, -24.901, 'Belgrano 120, Cerrillos, SA, Argentina'))
+        self.assertIn('locality=Cerrillos', llamados[0])
+        self.assertIn('text=Belgrano+120%2C+Cerrillos', llamados[1])
+        self.assertIn('boundary.circle.radius=12', llamados[1])                  # a menos de 12 km
+
+    def test_si_no_conoce_la_localidad_busca_como_antes(self):
+        provincia_entera = {'features': [{'geometry': {'coordinates': [-64.8, -24.3]},
+                                          'properties': {'layer': 'region', 'region': 'Salta'}}]}
+        salta = _lugar(-65.41, -24.78, 'Balcarce, SA, Argentina', 'SA')
+
+        def ors(url, cuerpo=None):
+            return provincia_entera if '/search/structured?' in url else salta
+        with mock.patch.object(mapa, '_pedir', side_effect=ors):
+            self.assertEqual(mapa.geocodificar('Balcarce 500, Pueblo Inventado, Salta')[2], 'Balcarce, SA, Argentina')
+
     def test_cuota_agotada_no_dice_que_la_clave_es_mala(self):
         from io import BytesIO
         from urllib.error import HTTPError
         error = HTTPError(mapa.URL_ORS, 403, 'Forbidden', {}, BytesIO(b'{"error": "Quota exceeded"}'))
         with mock.patch.object(mapa, 'urlopen', side_effect=error), self.assertRaises(mapa.ErrorMapa) as ctx:
-            mapa._pedir(mapa.URL_ORS + '/geocode/search?text=x')
+            mapa._pedir(mapa.URL_BUSCAR + '/search?text=x')
         self.assertIn('límite de consultas', str(ctx.exception))
 
 

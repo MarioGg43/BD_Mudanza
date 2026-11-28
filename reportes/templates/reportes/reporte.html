@@ -50,7 +50,7 @@
             {% for fila in pagina %}
             <tr>{% for titulo, clave_col, tipo in datos.columnas %}<td{% if tipo|es_numero %} class="text-end"{% endif %}>{% if clave_col == 'pedido' %}<a href="{% url 'pedidos_detalle' fila.pedido %}">N° {{ fila.pedido }}</a>{% else %}{{ fila|dato:clave_col|formato:tipo }}{% endif %}</td>{% endfor %}</tr>
             {% empty %}
-            <tr><td colspan="{{ datos.columnas|length }}" class="text-center text-muted p-4">No hay datos para esos filtros.</td></tr>
+            <tr><td colspan="{{ datos.columnas|length }}">{% include '_vacio.html' with icono='bar-chart' titulo='No hay datos para esas fechas' texto='Probá con un período más largo: el reporte cuenta las mudanzas que caen entre «Desde» y «Hasta».' %}</td></tr>
             {% endfor %}
         </tbody>
         {% if datos.filas %}

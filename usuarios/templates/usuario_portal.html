@@ -39,39 +39,39 @@
   <!-- MÓDULO OPERATIVO: TAREAS ASIGNADAS -->
   <div class="tarjeta p-6">
     <h3 class="font-bold text-base flex items-center gap-2 mb-3">
-      <i class="fa-solid fa-calendar-check text-marca"></i>
+      <i class="bi bi-calendar-check text-marca"></i>
       Mis mudanzas
     </h3>
     {% for p in mudanzas %}
     <div class="caja-suave p-4 rounded-xl mb-3 text-sm space-y-2 mudanza-portal" id="mudanza-{{ p.id_pedido }}">
       <div class="flex flex-wrap justify-between items-center gap-2">
-        <p class="font-bold texto-tinta text-sm"><i class="fa-solid fa-calendar-day text-marca mr-1"></i>{{ p.fecha_servicio|date:"l"|capfirst }} {{ p.fecha_servicio|date:"d/m/Y" }} · {{ p.hora_servicio|time:"H:i" }} a {{ p.hasta }}</p>
+        <p class="font-bold texto-tinta text-sm"><i class="bi bi-calendar-event text-marca mr-1"></i>{{ p.fecha_servicio|date:"l"|capfirst }} {{ p.fecha_servicio|date:"d/m/Y" }} · {{ p.hora_servicio|time:"H:i" }} a {{ p.hasta }}</p>
         <span class="chip-marca px-2 py-0.5 rounded font-semibold">{% if p.en_curso %}En curso desde las {{ p.inicio_real|time:"H:i" }}{% elif p.estado == 'Confirmado' %}Confirmada{% else %}A confirmar{% endif %}</span>
       </div>
       {% if p.soy_chofer and p.estado == 'Confirmado' %}
       <div class="portal-acciones pt-1">
         {% if p.en_curso %}
-        <a href="{% url 'pedidos_terminar' p.id_pedido %}" class="btn-primary boton-grande"><i class="fa-solid fa-flag-checkered"></i>Terminamos</a>
-        <a href="{% url 'pedidos_relevamiento' p.id_pedido %}" class="btn-secundario boton-grande"><i class="fa-solid fa-clipboard-list"></i>Relevamiento</a>
+        <a href="{% url 'pedidos_terminar' p.id_pedido %}" class="btn-primary boton-grande"><i class="bi bi-flag-fill"></i>Terminamos</a>
+        <a href="{% url 'pedidos_relevamiento' p.id_pedido %}" class="btn-secundario boton-grande"><i class="bi bi-card-checklist"></i>Relevamiento</a>
         <span class="texto-suave">Empezaron a las {{ p.inicio_real|time:"H:i" }}. Fin estimado: {{ p.fin_esperado|time:"H:i" }}. Si hay más cosas de las declaradas, cargalo en «Relevamiento».<button type="button" class="ayuda" data-ayuda="Al llegar al domicilio, el chofer carga lo que hay de verdad: si hay más cosas que las declaradas, las suma, y si corresponde, un recargo con su motivo." aria-label="¿Qué es «Relevamiento»?">?</button></span>
         {% elif p.puede_empezar %}
         <form method="post" action="{% url 'pedidos_empezar' p.id_pedido %}" data-confirmar="¿Empezaron la mudanza?" data-confirmar-detalle="Queda guardada la hora y los materiales salen del depósito." data-confirmar-boton="Sí, empezamos">{% csrf_token %}
-          <button class="btn-primary boton-grande cursor-pointer"><i class="fa-solid fa-play"></i>Empezamos</button>
+          <button class="btn-primary boton-grande cursor-pointer"><i class="bi bi-play-fill"></i>Empezamos</button>
         </form>
-        {% if p.empieza_tarde %}<span class="aviso-error px-2 py-1 rounded font-semibold"><i class="fa-solid fa-clock mr-1"></i>Atrasada: tenía que empezar a las {{ p.hora_servicio|time:"H:i" }}</span>
+        {% if p.empieza_tarde %}<span class="aviso-error px-2 py-1 rounded font-semibold"><i class="bi bi-clock mr-1"></i>Atrasada: tenía que empezar a las {{ p.hora_servicio|time:"H:i" }}</span>
         {% else %}<span class="texto-suave">Tocalo cuando lleguen y empiecen a cargar.</span>{% endif %}
         {% elif p.ya_paso %}
-        <span class="aviso-error px-2 py-1 rounded"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Esta mudanza ya pasó. Si la hicieron, avisale al administrador para que la finalice.</span>
+        <span class="aviso-error px-2 py-1 rounded"><i class="bi bi-exclamation-triangle-fill mr-1"></i>Esta mudanza ya pasó. Si la hicieron, avisale al administrador para que la finalice.</span>
         {% else %}
-        <span class="texto-suave"><i class="fa-solid fa-circle-info mr-1"></i>El día de la mudanza vas a poder marcar «Empezamos» y «Terminamos».</span>
+        <span class="texto-suave"><i class="bi bi-info-circle mr-1"></i>El día de la mudanza vas a poder marcar «Empezamos» y «Terminamos».</span>
         {% endif %}
       </div>
       {% endif %}
       <p><span class="texto-suave">Desde:</span> <b>{{ p.origen }}</b><br><span class="texto-suave">Hasta:</span> <b>{{ p.destino }}</b></p>
       <div class="portal-contacto">
-        <a href="{{ p.como_llegar }}" target="_blank" rel="noopener noreferrer" class="btn-como-llegar boton-medio"><i class="fa-solid fa-route"></i>Cómo llegar</a>
+        <a href="{{ p.como_llegar }}" target="_blank" rel="noopener noreferrer" class="btn-como-llegar boton-medio"><i class="bi bi-sign-turn-right"></i>Cómo llegar</a>
         {% if p.llamar %}
-        <a href="{{ p.llamar }}" class="btn-secundario boton-medio"><i class="fa-solid fa-phone"></i>Llamar</a>
+        <a href="{{ p.llamar }}" class="btn-secundario boton-medio"><i class="bi bi-telephone-fill"></i>Llamar</a>
         <a href="{{ p.whatsapp }}" target="_blank" rel="noopener noreferrer" class="btn-secundario boton-medio"><i class="bi bi-whatsapp"></i>WhatsApp</a>
         {% endif %}
       </div>
@@ -85,7 +85,7 @@
         <ul class="materiales-mudanza">
           {% for m in p.materiales %}<li{% if m.falta %} class="falta" title="En el depósito hay {{ m.hay }}"{% endif %}>{{ m.material.nom_material }} <b>×{{ m.cantidad }}</b>{% if m.falta %} · faltan {{ m.falta }}{% endif %}</li>{% endfor %}
         </ul>
-        {% if p.falta_algo %}<p class="text-xs mt-1" style="color:#c62f35"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Hoy no alcanza el stock para todo: avisale al administrador.</p>{% endif %}
+        {% if p.falta_algo %}<p class="text-xs mt-1" style="color:#c62f35"><i class="bi bi-exclamation-triangle-fill mr-1"></i>Hoy no alcanza el stock para todo: avisale al administrador.</p>{% endif %}
       </div>
       {% endif %}
       <div>
@@ -96,11 +96,7 @@
       </div>
     </div>
     {% empty %}
-    <div class="caja-suave p-5 rounded-xl text-center text-xs texto-suave">
-      <span class="icono-marca mb-2"><i class="fa-solid fa-clipboard-check text-2xl"></i></span>
-      <p class="font-semibold texto-tinta">No tenés mudanzas asignadas por ahora</p>
-      <p class="mt-1 texto-suave">Cuando el administrador te asigne a una mudanza, la vas a ver acá con la fecha, las direcciones y lo que hay que llevar.</p>
-    </div>
+    {% include '_vacio.html' with icono='clipboard-check' titulo='No tenés mudanzas asignadas por ahora' texto='Cuando el administrador te asigne a una mudanza, la vas a ver acá con la fecha, las direcciones y lo que hay que llevar.' %}
     {% endfor %}
   </div>
 
@@ -108,10 +104,10 @@
   {# en el celular, lo que hay que tocar ahora queda fijo abajo, al alcance del pulgar #}
   <div class="barra-accion" aria-label="Acción de la mudanza N° {{ accion.id_pedido }}">
     {% if accion.en_curso %}
-    <a href="{% url 'pedidos_terminar' accion.id_pedido %}" class="btn-primary boton-grande"><i class="fa-solid fa-flag-checkered"></i>Terminamos · N° {{ accion.id_pedido }}</a>
+    <a href="{% url 'pedidos_terminar' accion.id_pedido %}" class="btn-primary boton-grande"><i class="bi bi-flag-fill"></i>Terminamos · N° {{ accion.id_pedido }}</a>
     {% else %}
     <form method="post" action="{% url 'pedidos_empezar' accion.id_pedido %}" data-confirmar="¿Empezaron la mudanza?" data-confirmar-detalle="Queda guardada la hora y los materiales salen del depósito." data-confirmar-boton="Sí, empezamos">{% csrf_token %}
-      <button class="btn-primary boton-grande cursor-pointer"><i class="fa-solid fa-play"></i>Empezamos · N° {{ accion.id_pedido }}</button>
+      <button class="btn-primary boton-grande cursor-pointer"><i class="bi bi-play-fill"></i>Empezamos · N° {{ accion.id_pedido }}</button>
     </form>
     {% endif %}
   </div>
@@ -122,7 +118,7 @@
   <div class="tarjeta p-6 space-y-4" style="display: none !important;">
     <div class="flex items-center justify-between">
       <h3 class="font-bold text-base flex items-center gap-2">
-        <i class="fa-solid fa-truck-front text-marca"></i>
+        <i class="bi bi-truck-front text-marca"></i>
         Flota y Recursos Asignados (Continuidad Hito 1)
       </h3>
       <span class="text-xs texto-suave">Turno activo</span>
@@ -172,7 +168,7 @@
     </div>
     {% else %}
     <div class="caja-suave p-6 rounded-xl text-center text-xs texto-suave">
-      <span class="icono-marca mb-2"><i class="fa-solid fa-truck-moving text-2xl"></i></span>
+      <span class="icono-marca mb-2"><i class="bi bi-truck text-2xl"></i></span>
       <p class="font-semibold texto-tinta">Sin vehículo directo asignado en este momento</p>
       <p class="mt-1 texto-suave">Tu rol operativo puede asistir en cuadrilla de carga/descarga según la hoja de ruta del día.</p>
     </div>

@@ -68,7 +68,7 @@
                 <td class="text-end"><a href="{% url 'pedidos_detalle' p.id_pedido %}" class="btn btn-sm btn-outline-secondary">Ver</a></td>
             </tr>
             {% empty %}
-            <tr><td colspan="{% if ve_todos %}8{% else %}7{% endif %}" class="text-center text-muted p-4">No hay pedidos con esos filtros.</td></tr>
+            <tr><td colspan="{% if ve_todos %}8{% else %}7{% endif %}">{% if filtrado %}{% url 'pedidos_lista' as limpiar %}{% include '_vacio.html' with icono='funnel' titulo='No hay pedidos con esos filtros' texto='Probá con otras fechas u otro estado, o limpiá los filtros para ver todos.' segundo_url=limpiar segundo_texto='Limpiar filtros' %}{% elif ve_todos %}{% include '_vacio.html' with icono='box-seam' titulo='Todavía no hay pedidos' texto='Cuando un cliente pida una mudanza, va a aparecer acá para confirmarla.' %}{% else %}{% url 'pedidos_nuevo' as nuevo %}{% include '_vacio.html' with icono='truck' titulo='Todavía no pediste ninguna mudanza' texto='Elegí la fecha, las direcciones y qué hay que llevar: el total lo ves en el momento.' boton_url=nuevo boton_texto='Pedir una mudanza' %}{% endif %}</td></tr>
             {% endfor %}
         </tbody>
     </table>
@@ -90,7 +90,7 @@
         </div>
     </li>
     {% empty %}
-    <li class="card-panel bg-white p-4 text-center text-muted">No hay pedidos con esos filtros.</li>
+    <li class="card-panel bg-white">{% if filtrado %}{% url 'pedidos_lista' as limpiar %}{% include '_vacio.html' with icono='funnel' titulo='No hay pedidos con esos filtros' texto='Probá con otras fechas u otro estado, o limpiá los filtros para ver todos.' segundo_url=limpiar segundo_texto='Limpiar filtros' %}{% elif ve_todos %}{% include '_vacio.html' with icono='box-seam' titulo='Todavía no hay pedidos' texto='Cuando un cliente pida una mudanza, va a aparecer acá para confirmarla.' %}{% else %}{% url 'pedidos_nuevo' as nuevo %}{% include '_vacio.html' with icono='truck' titulo='Todavía no pediste ninguna mudanza' texto='Elegí la fecha, las direcciones y qué hay que llevar: el total lo ves en el momento.' boton_url=nuevo boton_texto='Pedir una mudanza' %}{% endif %}</li>
     {% endfor %}
 </ul>
 {% if pagina.paginator.num_pages > 1 %}

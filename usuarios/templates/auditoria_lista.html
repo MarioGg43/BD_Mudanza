@@ -53,7 +53,7 @@
             </tr>
             {% endfor %}
             {% empty %}
-            <tr><td colspan="5" class="text-center text-muted py-4">No hay registros con esos filtros.</td></tr>
+            <tr><td colspan="5">{% url 'auditoria_lista' as limpiar %}{% include '_vacio.html' with icono='clock-history' titulo='No hay registros con esos filtros' texto='Probá con otras fechas, otra tabla u otro usuario.' segundo_url=limpiar segundo_texto='Limpiar filtros' %}</td></tr>
             {% endfor %}
         </tbody>
     </table>

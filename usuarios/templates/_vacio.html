@@ -1,0 +1,14 @@
+{% comment %}Una lista vacía: un ícono, qué pasa y, si corresponde, qué se puede hacer.
+   Parámetros: icono (Bootstrap Icons, sin «bi-»), titulo, texto, y opcionales boton_url / boton_texto
+   y segundo_url / segundo_texto.{% endcomment %}
+<div class="vacio">
+    <span class="vacio-icono" aria-hidden="true"><i class="bi bi-{{ icono|default:'inbox' }}"></i></span>
+    <p class="vacio-titulo">{{ titulo }}</p>
+    {% if texto %}<p class="vacio-texto">{{ texto }}</p>{% endif %}
+    {% if boton_url or segundo_url %}
+    <div class="vacio-acciones">
+        {% if boton_url %}<a href="{{ boton_url }}" class="btn btn-primary">{{ boton_texto }}</a>{% endif %}
+        {% if segundo_url %}<a href="{{ segundo_url }}" class="btn btn-outline-secondary">{{ segundo_texto }}</a>{% endif %}
+    </div>
+    {% endif %}
+</div>

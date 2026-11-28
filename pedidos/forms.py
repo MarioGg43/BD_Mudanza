@@ -11,7 +11,7 @@ from usuarios.models import (Material, Objeto, Pedido, RecursoAsignado, Reprogra
                              Vehiculo)
 from usuarios import validaciones
 from usuarios.utils import hash_password, nombre_usuario_libre, validate_strong_password
-from . import reglas
+from . import provincias, reglas
 
 
 def con_bootstrap(form):
@@ -134,10 +134,20 @@ class PedidoForm(forms.Form):
     """Solo convierte tipos; las reglas (fecha, hora, disponibilidad) están en reglas.py."""
     fecha_servicio = campo_fecha('Fecha de la mudanza')
     hora_servicio = campo_hora('Hora de inicio')
-    origen = forms.CharField(max_length=200, label='Desde', widget=forms.TextInput(
-        attrs={'placeholder': 'Calle, número y ciudad'}))
-    destino = forms.CharField(max_length=200, label='Hasta', widget=forms.TextInput(
-        attrs={'placeholder': 'Calle, número y ciudad'}))
+    # cada dirección en tres partes: la provincia de una lista (así no hay que adivinarla), la localidad
+    # (con las de Salta como sugerencia) y la calle. Se guardan juntas: «Belgrano 100, El Carril, Salta».
+    provincia_origen = forms.ChoiceField(label='Provincia', initial=provincias.SALTA,
+                                         choices=[(p, p) for p in provincias.PROVINCIAS])
+    localidad_origen = forms.CharField(max_length=60, label='Localidad', widget=forms.TextInput(
+        attrs={'list': 'localidadesSalta', 'autocomplete': 'off', 'placeholder': 'Por ejemplo, Cerrillos'}))
+    calle_origen = forms.CharField(max_length=100, label='Calle y número', widget=forms.TextInput(
+        attrs={'placeholder': 'Por ejemplo, Av. Belgrano 1250', 'data-lado': 'origen'}))
+    provincia_destino = forms.ChoiceField(label='Provincia', initial=provincias.SALTA,
+                                          choices=[(p, p) for p in provincias.PROVINCIAS])
+    localidad_destino = forms.CharField(max_length=60, label='Localidad', widget=forms.TextInput(
+        attrs={'list': 'localidadesSalta', 'autocomplete': 'off', 'placeholder': 'Por ejemplo, Cerrillos'}))
+    calle_destino = forms.CharField(max_length=100, label='Calle y número', widget=forms.TextInput(
+        attrs={'placeholder': 'Por ejemplo, Av. Belgrano 1250', 'data-lado': 'destino'}))
     servicio = forms.ModelChoiceField(queryset=Servicio.objects.none(), label='Servicio',
                                       widget=forms.RadioSelect, empty_label=None)
     adicionales = forms.ModelMultipleChoiceField(queryset=Servicio.objects.none(), required=False,
@@ -150,6 +160,56 @@ class PedidoForm(forms.Form):
     lon_origen = forms.FloatField(required=False, widget=forms.HiddenInput)
     lat_destino = forms.FloatField(required=False, widget=forms.HiddenInput)
     lon_destino = forms.FloatField(required=False, widget=forms.HiddenInput)
+
+    LADOS = ('origen', 'destino')
+
+    @staticmethod
+    def direcciones_iniciales(origen, destino):
+        """Para modificar un pedido: cada dirección guardada separada en sus tres partes."""
+        iniciales = {}
+        for lado, texto in zip(PedidoForm.LADOS, (origen, destino)):
+            calle, localidad, provincia = provincias.partes(texto)
+            iniciales.update({f'calle_{lado}': calle, f'localidad_{lado}': localidad, f'provincia_{lado}': provincia})
+        return iniciales
+
+    def _limpiar_localidad(self, lado):
+        texto = ' '.join((self.cleaned_data.get(f'localidad_{lado}') or '').split())
+        if validaciones.letras(texto) < 3 or validaciones.repite_letras(texto, 4):
+            raise forms.ValidationError('Escribí la localidad, por ejemplo Cerrillos.')
+        return provincias.localidad_prolija(texto, self.cleaned_data.get(f'provincia_{lado}'))
+
+    def _limpiar_calle(self, lado):
+        texto = ' '.join((self.cleaned_data.get(f'calle_{lado}') or '').split())
+        if len(texto) < 3 or not reglas._con_palabras(texto):
+            raise forms.ValidationError('Escribí la calle y el número, por ejemplo Av. Belgrano 1250.')
+        return texto
+
+    def clean_localidad_origen(self):
+        return self._limpiar_localidad('origen')
+
+    def clean_localidad_destino(self):
+        return self._limpiar_localidad('destino')
+
+    def clean_calle_origen(self):
+        return self._limpiar_calle('origen')
+
+    def clean_calle_destino(self):
+        return self._limpiar_calle('destino')
+
+    def clean(self):
+        datos = super().clean()
+        # las tres partes forman la dirección que usan las reglas y se guarda en el pedido
+        for lado in self.LADOS:
+            partes = [datos.get(f'{p}_{lado}') for p in ('calle', 'localidad', 'provincia')]
+            if all(partes):
+                datos[lado] = provincias.componer(*partes)
+        return datos
+
+    def add_error(self, field, error):
+        # las reglas hablan de «origen» y «destino»: el error se muestra debajo de la calle
+        if field in self.LADOS:
+            field = f'calle_{field}'
+        super().add_error(field, error)
 
     def puntos(self):
         """{'origen': (lat, lon) o None, 'destino': ...} para las reglas."""
@@ -343,6 +403,7 @@ class ServicioForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['Precio_base'].required = False  # en los adicionales puede quedar en 0
         self.fields['Duracion_horas'].widget.attrs.update(min=reglas.MIN_HORAS, max=reglas.MAX_HORAS)
+        self.fields['Precio_base'].widget.attrs.update(min=0, max=100000000)
         con_bootstrap(self)
         self.fields['Activo'].widget.attrs['class'] = 'form-check-input'
 
@@ -493,6 +554,7 @@ class MaterialForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             del self.fields['stock_inicial']
+        self.fields['stock_min_material'].widget.attrs.update(min=0, max=100000)
         con_bootstrap(self)
         for campo in ('reutilizable', 'Activo'):
             self.fields[campo].widget.attrs['class'] = 'form-check-input'

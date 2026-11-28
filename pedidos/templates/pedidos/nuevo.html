@@ -18,39 +18,66 @@
         <div class="card-panel bg-white p-4 mb-3">
             <h2 class="h6 fw-bold text-uppercase text-muted mb-3"><i class="bi bi-geo-alt me-1"></i>1. Cuándo y dónde</h2>
             <div class="row g-3">
-                {% for field in form %}{% if field.name == 'fecha_servicio' or field.name == 'hora_servicio' or field.name == 'origen' or field.name == 'destino' %}
-                <div class="col-md-6">{# dos por fila: las direcciones necesitan lugar #}
+                {% for field in form %}{% if field.name == 'fecha_servicio' or field.name == 'hora_servicio' %}
+                <div class="col-md-6">
                     <label for="{{ field.id_for_label }}" class="form-label fw-semibold">{{ field.label }}</label>
-                    {% if mapa_activo and field.name == 'origen' or mapa_activo and field.name == 'destino' %}
-                    {# la dirección se escribe o se elige tocando el mapa #}
-                    <div class="input-group">
-                        {{ field }}
-                        <button type="button" class="btn btn-outline-secondary" data-elegir-en-mapa="{{ field.id_for_label }}"
-                                data-titulo="{{ field.label }}" title="Elegir «{{ field.label }}» en el mapa" aria-label="Elegir «{{ field.label }}» en el mapa">
-                            <i class="bi bi-geo-alt-fill text-marca"></i>
-                        </button>
-                    </div>
-                    {% else %}
                     {{ field }}
-                    {% endif %}
                     {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.as_text }}</div>{% endif %}
-                    {% if mapa_activo and field.name == 'origen' or mapa_activo and field.name == 'destino' %}
-                    {# dónde quedó la dirección: el punto marcado o, si se escribió a mano, «¿Es acá?» #}
-                    <div class="ubicacion-previa" data-previa-de="{{ field.id_for_label }}" data-lado="{{ field.name }}" hidden>
-                        <div class="mapa-mini" data-mapa-mini aria-hidden="true"></div>
-                        <div class="ubicacion-texto">
-                            <p class="small mb-1" data-previa-mensaje role="status"></p>
-                            <div data-previa-botones hidden>{# hidden va acá y no junto a d-flex: d-flex le gana #}
-                                <div class="d-flex flex-wrap gap-2">
-                                    <button type="button" class="btn btn-sm btn-success" data-es-aca><i class="bi bi-check-lg me-1"></i>Sí, es acá</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-no-es-aca><i class="bi bi-geo-alt me-1"></i>No, lo marco en el mapa</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
                 </div>
                 {% endif %}{% endfor %}
+                {% for l in lados %}
+                {% comment %}Desde y Hasta: la provincia de una lista, la localidad (con las de Salta como sugerencia)
+                y la calle, que también se puede elegir tocando el mapa.{% endcomment %}
+                <fieldset class="col-md-6 direccion-lado">
+                    <legend class="form-label fw-semibold fs-6 mb-2">{{ l.titulo }}</legend>
+                    <div class="row g-2">
+                        <div class="col-sm-5">
+                            <label for="{{ l.provincia.id_for_label }}" class="form-label small text-muted mb-1">Provincia</label>
+                            {{ l.provincia }}
+                            {% if l.provincia.errors %}<div class="invalid-feedback d-block">{{ l.provincia.errors.as_text }}</div>{% endif %}
+                        </div>
+                        <div class="col-sm-7">
+                            <label for="{{ l.localidad.id_for_label }}" class="form-label small text-muted mb-1">Localidad</label>
+                            {{ l.localidad }}
+                            {% if l.localidad.errors %}<div class="invalid-feedback d-block">{{ l.localidad.errors.as_text }}</div>{% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label for="{{ l.calle.id_for_label }}" class="form-label small text-muted mb-1">Calle y número</label>
+                            {% if mapa_activo %}
+                            <div class="input-group">
+                                {{ l.calle }}
+                                <button type="button" class="btn btn-outline-secondary" data-elegir-en-mapa="{{ l.calle.id_for_label }}"
+                                        data-titulo="{{ l.titulo }}" title="Elegir «{{ l.titulo }}» en el mapa" aria-label="Elegir «{{ l.titulo }}» en el mapa">
+                                    <i class="bi bi-geo-alt-fill text-marca"></i>
+                                </button>
+                            </div>
+                            {% else %}
+                            {{ l.calle }}
+                            {% endif %}
+                            {% if l.calle.errors %}<div class="invalid-feedback d-block">{{ l.calle.errors.as_text }}</div>{% endif %}
+                            {% if mapa_activo %}
+                            {# dónde quedó la dirección: el punto marcado o, si se escribió a mano, «¿Es acá?» #}
+                            <div class="ubicacion-previa" data-previa-de="{{ l.calle.id_for_label }}" data-lado="{{ l.nombre }}" hidden>
+                                <div class="mapa-mini" data-mapa-mini aria-hidden="true"></div>
+                                <div class="ubicacion-texto">
+                                    <p class="small mb-1" data-previa-mensaje role="status"></p>
+                                    <div data-previa-botones hidden>{# hidden va acá y no junto a d-flex: d-flex le gana #}
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="button" class="btn btn-sm btn-success" data-es-aca><i class="bi bi-check-lg me-1"></i>Sí, es acá</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" data-no-es-aca><i class="bi bi-geo-alt me-1"></i>No, lo marco en el mapa</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </fieldset>
+                {% endfor %}
+                <datalist id="localidadesSalta">{% for x in localidades_salta %}<option value="{{ x }}"></option>{% endfor %}</datalist>
+                <div class="col-12" id="avisoProvincias" hidden>
+                    <div class="alert alert-warning small mb-0 py-2 px-3" role="alert"></div>
+                </div>
             </div>
             {% for h in form.hidden_fields %}{{ h }}{% endfor %}
         </div>
@@ -61,12 +88,18 @@
             <div class="form-check">
                 <input class="form-check-input servicio" type="radio" name="servicio" value="{{ s.id_servicio }}"
                        id="srv{{ s.id_servicio }}" data-precio="{{ s.Precio_base|stringformat:'s' }}" data-horas="{{ s.Duracion_horas|default:5 }}"
+                       data-nombre="{{ s.Tipo_servicio }}" data-anticipacion="{{ s.anticipacion }}"{% if s.nacional %} data-nacional{% endif %}
                        {% if s.id_servicio|stringformat:'s' == elegido %}checked{% endif %}>
                 <label class="form-check-label" for="srv{{ s.id_servicio }}">{{ s.Tipo_servicio }} — ${{ s.Precio_base|floatformat:"0g" }}</label>
+                <div class="small nota-servicio" data-nota-servicio hidden><i class="bi bi-slash-circle me-1"></i><span></span></div>
                 {% with r=s.recursos.all %}{% if r %}<div class="small text-muted incluye-materiales">Incluye: {% for x in r %}{{ x.idMaterial.nom_material|lower }} ×{{ x.cant_sugerida }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}{% endwith %}
             </div>
             {% endfor %}
             {% if form.servicio.errors %}<div class="invalid-feedback d-block">{{ form.servicio.errors.as_text }}</div>{% endif %}
+            <div class="alert alert-info small py-2 px-3 mt-2 mb-0" id="avisoServicio" role="status" hidden></div>
+            <p class="small text-muted mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>«Flete urbano» y «Mudanza local» son dentro de Salta
+                y se piden con {{ anticipacion_local }} horas de anticipación. «Mudanza nacional» es de una provincia a otra
+                y se pide con {{ anticipacion_nacional }} horas.</p>
 
             {% if adicionales %}
             <div id="bloqueAdicionales" class="border-top mt-3 pt-3 {% if not elegido and not form.adicionales.errors %}d-none{% endif %}">
@@ -208,7 +241,7 @@
 </div>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-<script src="{% static 'js/elegir_direccion.js' %}?v=2" defer></script>
+<script src="{% static 'js/elegir_direccion.js' %}?v=3" defer></script>
 {% endif %}
 {% include 'pedidos/_fecha_hora.html' %}
 {{ catalogo|json_script:"catalogo" }}
@@ -623,8 +656,8 @@
     const dia = fecha.value ? new Date(a, m - 1, d).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
     fila('Cuándo', dia ? dia.charAt(0).toUpperCase() + dia.slice(1) + ', a las ' + horaInicio.value : '',
          document.getElementById('duracion').textContent);
-    fila('Desde', form.querySelector('[name="origen"]').value);
-    fila('Hasta', form.querySelector('[name="destino"]').value);
+    fila('Desde', window.direccionCompleta('origen'));
+    fila('Hasta', window.direccionCompleta('destino'));
     const etiquetaDe = (input) => (form.querySelector('label[for="' + input.id + '"]') || {}).textContent || '';
     const principal = form.querySelector('.servicio:checked');
     fila('Servicio', principal ? etiquetaDe(principal).trim() : '',
@@ -678,16 +711,29 @@
     if (!fecha.value || !horaInicio.value || !servicio) return;
     const elegido = select.value;
     const numero = ++ultimaPeticion;
+    // mientras se buscan: la lista dice que está buscando y no se puede tocar
+    const ayudaVehiculo = document.getElementById('ayudaVehiculo');
+    select.disabled = true;
+    select.replaceChildren(new Option('Buscando vehículos libres…', ''));
+    ayudaVehiculo.textContent = 'Buscando los vehículos libres en ese horario…';
+    ayudaVehiculo.classList.add('cargando-texto');
     let vehiculos, motivo;
     try {
       const r = await fetch("{% url 'pedidos_vehiculos_libres' %}?" + new URLSearchParams(
         { fecha: fecha.value, hora: horaInicio.value, servicio: servicio.value{% if pedido %}, pedido: '{{ pedido.id_pedido }}'{% endif %} }));
-      if (!r.ok) return;
+      if (!r.ok) throw new Error(r.status);
       ({ vehiculos, motivo } = await r.json());
     } catch (e) {
+      if (numero !== ultimaPeticion) return;
+      select.disabled = false;
+      select.replaceChildren(new Option('No se pudieron buscar los vehículos: cambiá la hora para reintentar', ''));
+      ayudaVehiculo.classList.remove('cargando-texto');
+      ayudaVehiculo.textContent = 'No se pudo consultar. Revisá la conexión y volvé a elegir la hora.';
       return;
     }
     if (numero !== ultimaPeticion) return;
+    select.disabled = false;
+    ayudaVehiculo.classList.remove('cargando-texto');
     const opciones = [new Option(vehiculos.length ? 'Elegí un vehículo' : 'No hay vehículos libres en ese horario', '')];
     vehiculos.forEach((v) => {
       const o = new Option(v.patente + ' · ' + v.descripcion + ' · hasta ' + fmt(v.capacidad_kg) + ' kg / '
@@ -703,6 +749,116 @@
     ayuda.textContent = motivo || 'Se muestran solo los vehículos libres en el horario elegido.';
     ayuda.classList.toggle('text-danger', Boolean(motivo));
   }
+  // ---------------------------------------------------------------- las direcciones
+  const SALTA = '{{ salta|escapejs }}';
+  const parte = (nombre, lado) => form.querySelector(`[name="${nombre}_${lado}"]`);
+  const sinTildes = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  // la dirección entera, como la arma provincias.componer: «Belgrano 100, El Carril, Salta»
+  // (si la localidad se llama como la provincia va una sola vez: «Belgrano 1250, Salta»)
+  window.direccionCompleta = (lado) => {
+    const calle = parte('calle', lado).value.trim();
+    const localidad = parte('localidad', lado).value.trim();
+    const provincia = parte('provincia', lado).value;
+    return [calle, localidad, sinTildes(localidad) === sinTildes(provincia) ? '' : provincia].filter(Boolean).join(', ');
+  };
+  // las localidades de Salta se sugieren solo si la provincia es Salta
+  const DE_SALTA = new Set([...document.querySelectorAll('#localidadesSalta option')].map((o) => o.value));
+  function ajustarLocalidad(lado) {
+    const enSalta = parte('provincia', lado).value === SALTA;
+    const localidad = parte('localidad', lado);
+    if (enSalta) localidad.setAttribute('list', 'localidadesSalta');
+    else {
+      localidad.removeAttribute('list');
+      if (DE_SALTA.has(localidad.value.trim())) {                      // «Cerrillos» no queda en Córdoba
+        localidad.value = '';
+        localidad.classList.remove('v-bien', 'v-mal');
+      }
+    }
+    localidad.placeholder = enSalta ? 'Por ejemplo, Cerrillos' : 'La ciudad o el pueblo';
+  }
+
+  // ---------------------------------------------------------------- el servicio según las provincias
+  // Dentro de Salta: «Flete urbano» o «Mudanza local». De una provincia a otra: «Mudanza nacional».
+  // Los que no corresponden quedan sin poder elegirse, con el motivo (las mismas reglas que
+  // provincias.error_de_destino, que el servidor vuelve a revisar al guardar).
+  const radiosServicio = [...form.querySelectorAll('.servicio')];
+  const avisoServicio = document.getElementById('avisoServicio');
+  function marcarRegla(campo, mensaje) {
+    if (mensaje) campo.dataset.vError = mensaje; else delete campo.dataset.vError;
+    if (campo.value && window.validarCampo) window.validarCampo.revisar(campo);
+  }
+  function adaptarServicios(avisar) {
+    const desde = parte('provincia', 'origen').value, hasta = parte('provincia', 'destino').value;
+    const dentroDeOtra = desde === hasta && desde !== SALTA;
+    let sacado = null;
+    radiosServicio.forEach((r) => {
+      const nacional = r.dataset.nacional !== undefined;
+      const vale = !dentroDeOtra && (nacional ? desde !== hasta : desde === SALTA && hasta === SALTA);
+      r.disabled = !vale;
+      const nota = r.closest('.form-check').querySelector('[data-nota-servicio]');
+      nota.querySelector('span').textContent = nacional ? 'Es para mudarte de una provincia a otra.' : 'Es para mudanzas dentro de Salta.';
+      nota.hidden = vale || dentroDeOtra;
+      if (!vale && r.checked) { r.checked = false; sacado = r; }
+    });
+    let aviso = '';
+    const quedan = radiosServicio.filter((r) => !r.disabled);
+    if (quedan.length === 1 && !quedan[0].checked) {
+      quedan[0].checked = true;
+      quedan[0].dispatchEvent(new Event('change', { bubbles: true }));
+      aviso = `Como las direcciones quedan en provincias distintas, el servicio es «${quedan[0].dataset.nombre}».`;
+    } else if (sacado) {
+      sacado.dispatchEvent(new Event('change', { bubbles: true }));
+      aviso = `«${sacado.dataset.nombre}» es para mudarte a otra provincia: elegí uno de los servicios dentro de Salta.`;
+    }
+    if (avisar) {
+      avisoServicio.textContent = aviso;
+      avisoServicio.hidden = !aviso;
+    }
+    // de Córdoba a Córdoba no hay servicio: se explica debajo de las direcciones y no deja enviar
+    const avisoProvincias = document.getElementById('avisoProvincias');
+    avisoProvincias.firstElementChild.textContent = dentroDeOtra
+      ? `Las dos direcciones quedan en ${desde}. La empresa hace mudanzas dentro de Salta o de una provincia a otra.` : '';
+    avisoProvincias.hidden = !dentroDeOtra;
+    marcarRegla(parte('provincia', 'destino'), dentroDeOtra ? 'Elegí otra provincia.' : '');
+  }
+  ['origen', 'destino'].forEach((lado) => {
+    parte('provincia', lado).addEventListener('change', () => { ajustarLocalidad(lado); adaptarServicios(true); });
+    ajustarLocalidad(lado);
+  });
+  adaptarServicios(false);
+
+  // ---------------------------------------------------------------- la anticipación según el servicio
+  // La misma regla que reglas._validar_anticipacion: «Con Mudanza local hay que pedir con 2 horas…»
+  function revisarAnticipacion() {
+    const s = form.querySelector('.servicio:checked');
+    let enHora = '';
+    if (s && fecha.value && horaInicio.value) {
+      const horas = Number(s.dataset.anticipacion);
+      const [a, m, d] = fecha.value.split('-').map(Number);
+      const [h, mi] = horaInicio.value.split(':').map(Number);
+      const minimo = new Date(Date.now() + horas * 3600000);
+      if (new Date(a, m - 1, d, h, mi) < minimo) {
+        minimo.setMinutes(Math.ceil(minimo.getMinutes() / 15) * 15, 0, 0);
+        const dd = String(minimo.getDate()).padStart(2, '0'), mm = String(minimo.getMonth() + 1).padStart(2, '0');
+        const hh = String(minimo.getHours()).padStart(2, '0'), mn = String(minimo.getMinutes()).padStart(2, '0');
+        enHora = `Con «${s.dataset.nombre}» hay que pedir con ${horas} horas de anticipación: lo más pronto es el ${dd}/${mm} a las ${hh}:${mn}.`;
+      }
+    }
+    marcarRegla(horaInicio, enHora);
+  }
+  form.addEventListener('change', revisarAnticipacion);
+  revisarAnticipacion();
+  // la lista de horas y el calendario solo ofrecen lo que llega a la anticipación del servicio elegido
+  function anticipacionDelServicio() {
+    const s = form.querySelector('.servicio:checked');
+    const menor = Math.min(...radiosServicio.map((r) => Number(r.dataset.anticipacion)));
+    horaInicio.dataset.anticipacion = s ? s.dataset.anticipacion : String(menor);
+    horaInicio.dataset.servicio = s ? s.dataset.nombre : '';
+    if (window.fechaHora) window.fechaHora.revisar(horaInicio);   // al cargar, lo hace fecha_hora.js
+  }
+  form.addEventListener('change', (e) => { if (e.target.classList.contains('servicio')) anticipacionDelServicio(); });
+  anticipacionDelServicio();
+
   fecha.addEventListener('change', cargarVehiculos);
   horaInicio.addEventListener('change', cargarVehiculos);
   form.querySelectorAll('.servicio').forEach((r) => r.addEventListener('change', cargarVehiculos));

@@ -43,7 +43,7 @@
         </div>
     </li>
     {% empty %}
-    <li class="card-panel bg-white p-4 text-center text-muted"><i class="bi bi-bell-slash fs-3 d-block mb-2"></i>{% if ver == 'sin_leer' %}No tenés notificaciones sin leer.{% else %}Todavía no tenés notificaciones.{% endif %}</li>
+    <li class="card-panel bg-white">{% if ver == 'sin_leer' %}{% include '_vacio.html' with icono='bell-slash' titulo='Estás al día' texto='No tenés notificaciones sin leer. Cuando pase algo importante, te avisamos acá y en la campanita.' segundo_url='?ver=todas' segundo_texto='Ver todas' %}{% else %}{% include '_vacio.html' with icono='bell-slash' titulo='Todavía no hay notificaciones' texto='Acá van a aparecer los avisos del sistema: pedidos por confirmar, mudanzas atrasadas, stock bajo…' %}{% endif %}</li>
     {% endfor %}
 </ul>
 {% if pagina.paginator.num_pages > 1 %}

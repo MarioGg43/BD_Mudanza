@@ -59,7 +59,7 @@ class Command(BaseCommand):
         try:
             pedido = reglas.registrar_pedido(clienta, hoy, hora, 'Caseros 800, Salta', 'Av. Bolivia 5150, Salta',
                                              local.id_servicio, vehiculo.patente, items,
-                                             ids_adicionales=[embalaje.id_servicio])
+                                             ids_adicionales=[embalaje.id_servicio], por_la_empresa=True)
             reglas.asignar_personal(pedido.pk, chofer.pk)
             # la clienta de prueba tiene un correo inventado (@ejemplo.com): la notificación de
             # «mudanza confirmada» queda en su bandeja, pero no se manda el correo

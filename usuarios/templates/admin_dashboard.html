@@ -12,7 +12,7 @@
 </div>
 {% if recordatorio_finalizar %}
 <div class="aviso-atencion p-4 rounded-xl" role="region" aria-label="Mudanzas para finalizar">
-  <p class="font-bold text-sm mb-2"><i class="fa-solid fa-bell mr-1"></i>{% if recordatorio_finalizar|length == 1 %}Hay 1 mudanza que ya tendría que haber terminado.{% else %}Hay {{ recordatorio_finalizar|length }} mudanzas que ya tendrían que haber terminado.{% endif %} Si el equipo terminó, tocá «Finalizar»:</p>
+  <p class="font-bold text-sm mb-2"><i class="bi bi-bell mr-1"></i>{% if recordatorio_finalizar|length == 1 %}Hay 1 mudanza que ya tendría que haber terminado.{% else %}Hay {{ recordatorio_finalizar|length }} mudanzas que ya tendrían que haber terminado.{% endif %} Si el equipo terminó, tocá «Finalizar»:</p>
   <div class="space-y-2">
     {% for r in recordatorio_finalizar %}
     <div class="flex flex-wrap justify-between items-center gap-2 bg-white px-3 py-2 rounded-lg text-xs texto-tinta">
@@ -21,7 +21,7 @@
         <a href="{% url 'pedidos_detalle' r.id_pedido %}" class="btn-secundario px-3 py-1 rounded-lg">Ver pedido</a>
         <form method="post" action="{% url 'pedidos_finalizar' r.id_pedido %}" class="inline" data-confirmar="¿Finalizar la mudanza N° {{ r.id_pedido }}?" data-confirmar-detalle="Queda cerrada y no se puede volver atrás." data-confirmar-boton="Sí, finalizar">{% csrf_token %}
           <input type="hidden" name="next" value="{{ request.get_full_path }}">
-          <button class="btn-primary px-3 py-1 rounded-lg font-semibold cursor-pointer"><i class="fa-solid fa-flag-checkered mr-1"></i>Finalizar</button>
+          <button class="btn-primary px-3 py-1 rounded-lg font-semibold cursor-pointer"><i class="bi bi-flag-fill mr-1"></i>Finalizar</button>
         </form>
       </span>
     </div>
@@ -48,14 +48,14 @@
         </label>
 
         <div class="relative">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 icono-campo text-xs"></i>
+          <i class="bi bi-search absolute left-3 top-2.5 icono-campo text-xs"></i>
           <input type="text" id="txtBuscar" onkeyup="filtrarTabla()" placeholder="Buscar DNI, apellido, usuario..."
                  class="campo pl-8 pr-3 py-1.5 text-xs w-64">
         </div>
 
         {% if 'USR_CREAR' in permisos %}
         <button id="btnAltaUsuarioNav" onclick="abrirModalAlta()" class="btn-primary px-4 py-2 rounded-xl text-sm flex items-center gap-2 cursor-pointer">
-          <i class="fa-solid fa-user-plus"></i>
+          <i class="bi bi-person-plus"></i>
           <span>Alta de usuario</span>
         </button>
         {% endif %}
@@ -105,7 +105,7 @@
                 </select>
                 <button onclick="cambiarRol('{{ u.DNI }}')" title="Guardar el rol"
                         class="accion accion-neutra text-xs px-2 py-1 rounded-lg">
-                  <i class="fa-solid fa-user-shield"></i>
+                  <i class="bi bi-person-lock"></i>
                 </button>
               </div>
               {% endif %}
@@ -119,9 +119,9 @@
             </td>
             <td class="p-3 sm:p-4 text-center">
               {% if u.DebeCambiarClave %}
-              <span class="estado estado-clave" title="Tiene que cambiar la clave la próxima vez que entre"><i class="fa-solid fa-key mr-1"></i> Debe cambiarla</span>
+              <span class="estado estado-clave" title="Tiene que cambiar la clave la próxima vez que entre"><i class="bi bi-key mr-1"></i> Debe cambiarla</span>
               {% else %}
-              <span class="text-xs texto-suave"><i class="fa-solid fa-check mr-1" style="color: var(--ok);"></i> Actualizada</span>
+              <span class="text-xs texto-suave"><i class="bi bi-check-lg mr-1" style="color: var(--ok);"></i> Actualizada</span>
               {% endif %}
             </td>
             <td class="p-3 sm:p-4 text-xs texto-suave">
@@ -135,19 +135,19 @@
                 <!-- Pedidos del cliente -->
                 {% if 'PED_GESTIONAR' in permisos and u.idRol.nom_rol == 'Cliente' %}
                 <a href="{% url 'pedidos_lista' %}?cliente={{ u.id_usuario }}" class="accion accion-editar p-1.5 rounded-lg text-xs" title="Ver sus pedidos ({{ u.cant_pedidos }})">
-                  <i class="fa-solid fa-truck"></i><span class="ml-1">{{ u.cant_pedidos }}</span>
+                  <i class="bi bi-truck"></i><span class="ml-1">{{ u.cant_pedidos }}</span>
                 </a>
                 {% endif %}
                 <!-- Modificar Correo -->
                 {% if 'USR_EDITAR_CORREO' in permisos %}
                 <button onclick="abrirModalModificar('{{ u.DNI }}', '{{ u.Apellido }}', '{{ u.Nombre }}', '{{ u.Correo }}')" class="accion accion-editar p-1.5 rounded-lg text-xs" title="Modificar Correo">
-                  <i class="fa-solid fa-pen-to-square"></i>
+                  <i class="bi bi-pencil-square"></i>
                 </button>
                 {% endif %}
                 <!-- Restablecer Clave -->
                 {% if 'USR_RESET_CLAVE' in permisos and u.idRol.nom_rol != 'Cliente' %}
                 <button onclick="abrirModalRestablecer('{{ u.DNI }}', '{{ u.Apellido }}', '{{ u.Nombre }}', '{{ u.NombreUsuario }}')" class="accion accion-clave p-1.5 rounded-lg text-xs" title="Restablecer Clave">
-                  <i class="fa-solid fa-key"></i>
+                  <i class="bi bi-key"></i>
                 </button>
                 {% endif %}
                 <!-- Baja o Reactivar -->
@@ -156,11 +156,11 @@
                 {# nadie se da de baja a sí mismo #}
                 {% elif u.Activo %}
                 <button onclick="abrirModalBaja('{{ u.DNI }}', '{{ u.Apellido }}', '{{ u.Nombre }}')" class="accion accion-baja p-1.5 rounded-lg text-xs" title="Dar de baja">
-                  <i class="fa-solid fa-user-slash"></i>
+                  <i class="bi bi-person-slash"></i>
                 </button>
                 {% else %}
                 <button onclick="reactivarUsuario('{{ u.DNI }}')" class="accion accion-reactivar p-1.5 rounded-lg text-xs" title="Reactivar usuario">
-                  <i class="fa-solid fa-user-check"></i>
+                  <i class="bi bi-person-check"></i>
                 </button>
                 {% endif %}
                 {% endif %}
@@ -169,7 +169,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="9" class="p-6 text-center texto-suave">No se encontraron usuarios registrados.</td>
+            <td colspan="9">{% include '_vacio.html' with icono='people' titulo='No hay usuarios para mostrar' texto='Si tildaste «Solo activos», destildalo para ver también los dados de baja.' %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -186,10 +186,10 @@
   <div class="modal-tarjeta w-full max-w-lg overflow-hidden flex flex-col">
     <div class="grad-brand p-4 flex justify-between items-center">
       <h3 class="font-bold text-lg flex items-center gap-2">
-        <i class="fa-solid fa-user-plus"></i>
+        <i class="bi bi-person-plus"></i>
         Alta de usuario
       </h3>
-      <button onclick="cerrarModalAlta()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <button onclick="cerrarModalAlta()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="bi bi-x-lg text-lg"></i></button>
     </div>
 
     <form id="formAltaUsuario" onsubmit="guardarAltaUsuario(event)" class="p-6 space-y-4 text-xs sm:text-sm">
@@ -243,7 +243,7 @@
         <input type="password" id="altaClave" required autocomplete="new-password" data-validar="clave-nueva" placeholder="8 o más caracteres"
                class="campo w-full p-2.5">
         <div class="caja-suave mt-1.5 p-2 rounded-lg text-[11px] texto-suave space-y-0.5">
-          <span class="block text-marca font-semibold"><i class="fa-solid fa-shield-halved mr-1"></i> La clave tiene que tener:</span>
+          <span class="block text-marca font-semibold"><i class="bi bi-shield-check mr-1"></i> La clave tiene que tener:</span>
           <span>8 o más caracteres, una mayúscula, una minúscula, un número y un carácter especial (!@#$%&*-_).</span>
         </div>
       </div>
@@ -263,10 +263,10 @@
   <div class="modal-tarjeta w-full max-w-md overflow-hidden flex flex-col">
     <div class="grad-brand p-4 font-bold flex justify-between items-center">
       <h3 class="text-base flex items-center gap-2">
-        <i class="fa-solid fa-pen-to-square"></i>
+        <i class="bi bi-pencil-square"></i>
         Modificar correo
       </h3>
-      <button onclick="cerrarModalModificar()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <button onclick="cerrarModalModificar()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="bi bi-x-lg text-lg"></i></button>
     </div>
 
     <form onsubmit="guardarModificacionUsuario(event)" class="p-6 space-y-4 text-xs sm:text-sm">
@@ -297,10 +297,10 @@
   <div class="modal-tarjeta w-full max-w-md overflow-hidden flex flex-col">
     <div class="grad-brand p-4 font-bold flex justify-between items-center">
       <h3 class="text-base flex items-center gap-2">
-        <i class="fa-solid fa-key"></i>
+        <i class="bi bi-key"></i>
         Restablecer la clave
       </h3>
-      <button onclick="cerrarModalRestablecer()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <button onclick="cerrarModalRestablecer()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="bi bi-x-lg text-lg"></i></button>
     </div>
 
     <form onsubmit="guardarRestablecerClave(event)" class="p-6 space-y-4 text-xs sm:text-sm">
@@ -332,7 +332,7 @@
 <script>
 function validarPasswordSegura(p) {
   p = (p || '').trim();
-  if (p.length < 8) return 'La contraseña debe tener al menos 8 caracteres.';
+  if (p.length < 8) return 'La clave tiene que tener al menos 8 caracteres.';
   if (!/[A-Z]/.test(p)) return 'Debe contener al menos una letra MAYÚSCULA (A-Z).';
   if (!/[a-z]/.test(p)) return 'Debe contener al menos una letra MINÚSCULA (a-z).';
   if (!/[0-9]/.test(p)) return 'Debe contener al menos un NÚMERO (0-9).';
@@ -502,7 +502,7 @@ async function guardarRestablecerClave(e) {
   }
 
   resDiv.innerHTML = `
-    <p class="font-bold mb-1"><i class="fa-solid fa-circle-check mr-1"></i> La clave se restableció</p>
+    <p class="font-bold mb-1"><i class="bi bi-check-circle-fill mr-1"></i> La clave se restableció</p>
     <p>Clave provisoria: <strong class="font-mono text-white text-sm">${data.clave_temporal}</strong></p>
     <p class="text-[11px] text-gray-300 mt-1">La va a tener que cambiar la próxima vez que entre.</p>
   `;

@@ -20,11 +20,16 @@
     referrerPolicy: 'strict-origin-when-cross-origin', // sin esto OpenStreetMap bloquea los mapas
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · openrouteservice.org',
   };
-  let mapa = null, marcador = null, destino = null, consulta = 0, puntoElegido = null;
+  let mapa = null, marcador = null, destino = null, consulta = 0, puntoElegido = null, lugarElegido = null;
+  // En «Pedir una mudanza» cada dirección va en tres partes: la calle (este campo, con data-lado),
+  // la localidad y la provincia. Para buscarla en el mapa se usa la dirección entera.
+  const parteDe = (campo, nombre) => campo.dataset.lado && document.querySelector(`[name="${nombre}_${campo.dataset.lado}"]`);
+  const textoDe = (campo) => (campo.dataset.lado && window.direccionCompleta
+    ? window.direccionCompleta(campo.dataset.lado) : campo.value).trim();
 
   // ---------------------------------------------------------------- el punto de cada dirección
   function ocultos(campo) {
-    const lado = campo.name; // origen o destino
+    const lado = campo.dataset.lado || campo.name; // origen o destino
     return { lat: document.getElementById('id_lat_' + lado), lon: document.getElementById('id_lon_' + lado) };
   }
   function guardarPunto(campo, punto) {
@@ -92,8 +97,8 @@
 
   async function proponer(campo) {
     const p = previaDe(campo);
-    const texto = campo.value.trim();
-    if (!p || puntoGuardado(campo) || texto.length < 5) return;
+    const texto = textoDe(campo);
+    if (!p || puntoGuardado(campo) || campo.value.trim().length < 3 || texto.length < 5) return;
     const esta = ++p.pedido;
     p.caja.hidden = false;
     p.botones.hidden = true;
@@ -158,10 +163,14 @@
       avisar(datos.error, true);
       return;
     }
-    campoDireccion.value = datos.direccion;
+    // con las partes, en el campo va solo la calle y se avisa en qué localidad y provincia queda
+    const enPartes = destino && destino.dataset.lado && (datos.localidad || datos.provincia);
+    lugarElegido = enPartes ? { localidad: datos.localidad || '', provincia: datos.provincia || '' } : null;
+    campoDireccion.value = enPartes ? (datos.calle || '') : datos.direccion;
     campoDireccion.disabled = false;
     botonUsar.disabled = false;
-    avisar(AYUDA);
+    const lugar = lugarElegido ? [...new Set([lugarElegido.localidad, lugarElegido.provincia].filter(Boolean))].join(', ') : '';
+    avisar(lugar ? `Queda en ${lugar}. Si falta el número o algo no coincide, corregilo acá antes de usarla.` : AYUDA);
   }
 
   // abre el mapa para un campo; si ya hay un punto (guardado o propuesto), arranca ahí
@@ -174,6 +183,9 @@
     campoDireccion.disabled = true;
     botonUsar.disabled = true;
     puntoElegido = null;
+    lugarElegido = null;
+    const etiqueta = modalEl.querySelector('label[for="direccionElegida"]');
+    if (etiqueta) etiqueta.textContent = campo.dataset.lado ? 'Calle y número' : 'Dirección';
     avisar(AYUDA);
     if (marcador) { marcador.remove(); marcador = null; }
     centrar = desde || puntoGuardado(campo);
@@ -209,7 +221,17 @@
   botonUsar.addEventListener('click', () => {
     const texto = campoDireccion.value.trim();
     if (!texto || !destino) return;
-    destino.value = texto.slice(0, 200);
+    // primero la provincia y la localidad del punto (si la provincia cambia, la localidad se acomoda)
+    const provincia = parteDe(destino, 'provincia'), localidad = parteDe(destino, 'localidad');
+    if (lugarElegido && provincia && [...provincia.options].some((o) => o.value === lugarElegido.provincia)) {
+      provincia.value = lugarElegido.provincia;
+      provincia.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (lugarElegido && localidad && lugarElegido.localidad) {
+      localidad.value = lugarElegido.localidad.slice(0, 60);
+      localidad.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    destino.value = texto.slice(0, destino.maxLength > 0 ? destino.maxLength : 200);
     destino.dispatchEvent(new Event('input', { bubbles: true }));  // esto borra el punto viejo…
     destino.dispatchEvent(new Event('change', { bubbles: true }));
     guardarPunto(destino, puntoElegido);                            // …y acá se guarda el nuevo
@@ -228,6 +250,13 @@
       ocultarPrevia(campo);
     });
     campo.addEventListener('change', (e) => { if (e.isTrusted) proponer(campo); });
+    // si cambia la provincia o la localidad, el punto ya no corresponde: se vuelve a buscar
+    ['provincia', 'localidad'].forEach((nombre) => {
+      const otro = parteDe(campo, nombre);
+      if (!otro) return;
+      otro.addEventListener('input', (e) => { if (e.isTrusted) { guardarPunto(campo, null); ocultarPrevia(campo); } });
+      otro.addEventListener('change', (e) => { if (e.isTrusted) { guardarPunto(campo, null); proponer(campo); } });
+    });
     // al modificar un pedido (o si el formulario volvió con errores), el punto que ya tenía
     window.addEventListener('load', () => {
       const punto = puntoGuardado(campo);

@@ -19,9 +19,15 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.core.cache import cache
 
+from . import provincias
+
 log = logging.getLogger(__name__)
 
-URL_ORS = 'https://api.openrouteservice.org'
+# OpenRouteService se mudó a api.heigit.org: la dirección vieja (api.openrouteservice.org) dejó de
+# responder el 24/11/2026. La misma clave sirve para la nueva.
+URL_ORS = 'https://api.heigit.org'
+URL_BUSCAR = f'{URL_ORS}/pelias/v1'                # buscar una dirección y la dirección de un punto
+URL_RECORRIDO = f'{URL_ORS}/openrouteservice/v2'   # el camino entre dos puntos
 SALTA = (-65.4117, -24.7821)  # lon, lat: la búsqueda prefiere direcciones cerca de Salta
 # el rectángulo que contiene a la provincia de Salta: las direcciones se buscan primero acá
 SALTA_PROVINCIA = {'boundary.rect.min_lon': -68.6, 'boundary.rect.max_lon': -62.3,
@@ -81,7 +87,7 @@ def _sin_acentos(texto):
 
 
 def _buscar(direccion, **limites):
-    datos = _pedir(f'{URL_ORS}/geocode/search?' + urlencode({
+    datos = _pedir(f'{URL_BUSCAR}/search?' + urlencode({
         'text': direccion, 'boundary.country': 'AR', 'size': 1,
         'focus.point.lon': SALTA[0], 'focus.point.lat': SALTA[1], **limites}))
     lugares = datos.get('features') or []
@@ -101,11 +107,52 @@ def _nombra_otro_lugar(direccion, lugar):
                for n in (p.get('locality'), p.get('localadmin'), p.get('county'), p.get('region')))
 
 
+# capas del buscador que son una localidad (y no una provincia entera ni una calle)
+CAPAS_LOCALIDAD = {'locality', 'localadmin', 'county', 'borough', 'neighbourhood'}
+RADIO_LOCALIDAD_KM = 12
+
+
+def _centro_de(localidad, provincia):
+    """(lon, lat) del centro de la localidad, buscada por su nombre y su provincia; None si el buscador
+    no la conoce (por ejemplo, si devuelve la provincia entera)."""
+    datos = _pedir(f'{URL_BUSCAR}/search/structured?' + urlencode({
+        'locality': localidad, 'region': provincia, 'country': 'AR', 'size': 1}))
+    lugares = datos.get('features') or []
+    if not lugares:
+        return None
+    p = lugares[0].get('properties', {})
+    if p.get('layer') not in CAPAS_LOCALIDAD or provincias.provincia_exacta(p.get('region') or '') != provincia:
+        return None
+    return lugares[0]['geometry']['coordinates'][:2]
+
+
+def _cerca_de_la_localidad(direccion):
+    """Las direcciones de «Pedir una mudanza» traen la localidad y la provincia («Belgrano 120, Salta»,
+    «San Martín 50, Chicoana, Salta»): la calle se busca a menos de 12 km de esa localidad. Así
+    «Belgrano 120, Salta» no termina en una calle Belgrano del departamento Anta. None si no se puede."""
+    calle, localidad, provincia = provincias.partes(direccion)
+    centro = _centro_de(localidad, provincia) if calle and localidad and provincia else None
+    if centro is None:
+        return None
+    lon, lat = centro
+    lugar = _buscar(f'{calle}, {localidad}', **{
+        'focus.point.lon': lon, 'focus.point.lat': lat, 'boundary.circle.lon': lon,
+        'boundary.circle.lat': lat, 'boundary.circle.radius': RADIO_LOCALIDAD_KM})
+    if lugar is None:
+        return lon, lat, f'{localidad}, {provincia}'
+    lon, lat = lugar['geometry']['coordinates'][:2]
+    return lon, lat, lugar.get('properties', {}).get('label', direccion)
+
+
 def geocodificar(direccion):
-    """(lon, lat, etiqueta) de la dirección. Primero busca dentro de la provincia de Salta: sin ese
-    límite, el servicio elegía calles con el mismo nombre en otras provincias («Belgrano 100» en
-    Santiago del Estero). Solo sale de Salta si no encuentra nada adentro o si la persona escribió
-    la ciudad o la provincia de afuera (mudanzas nacionales)."""
+    """(lon, lat, etiqueta) de la dirección. Si trae la localidad, la calle se busca cerca de ella.
+    Si no, primero dentro de la provincia de Salta: sin ese límite, el servicio elegía calles con el
+    mismo nombre en otras provincias («Belgrano 100» en Santiago del Estero). Solo sale de Salta si no
+    encuentra nada adentro o si la persona escribió la ciudad o la provincia de afuera (mudanzas nacionales)."""
+    if ',' in direccion:
+        cerca = _cerca_de_la_localidad(direccion)
+        if cerca is not None:
+            return cerca
     en_salta = _buscar(direccion, **SALTA_PROVINCIA)
     # en todo el país solo si después de la coma hay una ciudad que no es Salta («Mitre 50, Córdoba»).
     # Si no se nombró otra ciudad y en Salta no aparece, no se usa lo primero que haya en el país:
@@ -162,7 +209,7 @@ def recorrido(origen, destino, punto_origen=None, punto_destino=None):
         # punto y el recorrido daría 0 km, que confunde más de lo que ayuda
         raise ErrorMapa('Las dos direcciones caen en el mismo punto del mapa. Revisá que tengan calle, '
                         'número y localidad.')
-    datos = _pedir(f'{URL_ORS}/v2/directions/driving-hgv/geojson',
+    datos = _pedir(f'{URL_RECORRIDO}/directions/driving-hgv/geojson',
                    {'coordinates': [[lon_o, lat_o], [lon_d, lat_d]]})
     try:
         tramo = datos['features'][0]
@@ -181,15 +228,22 @@ def recorrido(origen, destino, punto_origen=None, punto_destino=None):
 
 
 def direccion_de(lat, lon):
-    """La dirección de un punto que la persona tocó en el mapa (geocodificación inversa):
-    «Avenida Belgrano 1250, Salta». Lanza ErrorMapa si no hay clave o no encuentra nada cerca."""
+    """La dirección de un punto que la persona tocó en el mapa: «Avenida Belgrano 1250, Salta»."""
+    return lugar_de(lat, lon)['direccion']
+
+
+def lugar_de(lat, lon):
+    """La dirección de un punto que la persona tocó en el mapa (geocodificación inversa), entera y en
+    partes para completar «Desde» y «Hasta»: {'direccion': 'Avenida Belgrano 1250, Salta', 'calle':
+    'Avenida Belgrano 1250', 'localidad': 'Salta', 'provincia': 'Salta'}. La provincia es una de la lista
+    (provincias.PROVINCIAS) o '' si no se sabe. Lanza ErrorMapa si no hay clave o no encuentra nada cerca."""
     if not settings.ORS_API_KEY:
         raise ErrorMapa('El mapa todavía no está configurado (falta la clave de OpenRouteService).')
-    clave_cache = f'direccion:{lat:.5f},{lon:.5f}'
+    clave_cache = f'lugar:{lat:.5f},{lon:.5f}'
     guardada = cache.get(clave_cache)
     if guardada:
         return guardada
-    datos = _pedir(f'{URL_ORS}/geocode/reverse?' + urlencode({
+    datos = _pedir(f'{URL_BUSCAR}/reverse?' + urlencode({
         'point.lat': lat, 'point.lon': lon, 'size': 1, 'boundary.country': 'AR'}))
     lugares = datos.get('features') or []
     if not lugares:
@@ -197,9 +251,14 @@ def direccion_de(lat, lon):
     p = lugares[0].get('properties', {})
     calle = ' '.join(x for x in (p.get('street'), p.get('housenumber')) if x) or p.get('name', '')
     localidad = p.get('locality') or p.get('localadmin') or p.get('county') or ''
+    provincia = provincias.provincia_exacta(p.get('region') or '')
+    if provincia and localidad.lower().startswith('capital'):   # «Capital (Salta)» es el departamento de la capital
+        localidad = provincia
+    localidad = provincias.localidad_prolija(localidad, provincia)
     partes = [x for x in (calle, localidad) if x]
     direccion = ', '.join(dict.fromkeys(partes)) or p.get('label', '').removesuffix(', Argentina')
     if not direccion:
         raise ErrorMapa('No encontramos una dirección en ese punto. Probá tocando sobre una calle.')
-    cache.set(clave_cache, direccion, UN_DIA)
-    return direccion
+    lugar = {'direccion': direccion, 'calle': calle, 'localidad': localidad, 'provincia': provincia}
+    cache.set(clave_cache, lugar, UN_DIA)
+    return lugar

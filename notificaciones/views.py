@@ -94,6 +94,8 @@ def configuracion(request):
             return redirect('notificaciones_configuracion')
         for p in parametros:
             p.valor = nuevos[p.clave]
+    for p in parametros:  # los límites también van en el campo, para avisar mientras se escribe
+        p.minimo, p.maximo = LIMITES.get(p.clave, ('', ''))
     return render(request, 'notificaciones/configuracion.html', {
         'parametros': parametros, 'errores': errores, 'limites': LIMITES})
 

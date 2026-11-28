@@ -131,7 +131,8 @@ class EmpezamosMismoDiaTest(EmpezamosTest):
 
     def test_una_mudanza_de_varios_dias_se_termina_otro_dia(self):
         nacional = reglas.Servicio.objects.get(Tipo_servicio='Mudanza nacional')
-        q = self.registrar(id_servicio=nacional.id_servicio, patente='AE-123-CD', fecha_servicio=self.dia(3))
+        q = self.registrar(id_servicio=nacional.id_servicio, patente='AE-123-CD', fecha_servicio=self.dia(3),
+                           destino='Mitre 50, Córdoba')
         from usuarios.models import Rol
         from usuarios.utils import hash_password
         otro = Usuario.objects.create(DNI=30111222, Nombre='Pablo', Apellido='Ruiz', Correo='pablo.ruiz@ejemplo.com',

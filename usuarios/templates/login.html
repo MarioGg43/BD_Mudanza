@@ -17,7 +17,7 @@
     <!-- PANEL CAMBIO OBLIGATORIO DE CLAVE -->
     <div class="p-6 sm:p-8 space-y-4">
       <div class="aviso-atencion p-3 rounded-xl text-xs">
-        <i class="fa-solid fa-triangle-exclamation mr-1 text-sm"></i>
+        <i class="bi bi-exclamation-triangle-fill mr-1 text-sm"></i>
         <strong>Antes de entrar:</strong> cambiá la clave provisoria por una tuya.
       </div>
 
@@ -37,7 +37,7 @@
           <input type="password" name="nueva_clave" required minlength="8" placeholder="8 o más caracteres"
                  class="campo w-full p-2.5 text-sm">
           <div class="caja-suave mt-1.5 p-2 rounded-lg text-[11px] texto-suave">
-            <span class="block text-marca font-semibold"><i class="fa-solid fa-shield-halved mr-1"></i> La clave tiene que tener:</span>
+            <span class="block text-marca font-semibold"><i class="bi bi-shield-check mr-1"></i> La clave tiene que tener:</span>
             <span>8 o más caracteres, una mayúscula, una minúscula, un número y un carácter especial (!@#$%&*-_).</span>
           </div>
         </div>
@@ -49,7 +49,7 @@
         </div>
 
         <button type="submit" class="btn-primary w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
-          <i class="fa-solid fa-check-double"></i>
+          <i class="bi bi-check2-all"></i>
           <span>Guardar la clave y entrar</span>
         </button>
       </form>
@@ -69,31 +69,31 @@
         <div>
           <label class="etiqueta block text-xs mb-1">Usuario o DNI</label>
           <div class="relative">
-            <i class="fa-solid fa-user absolute left-3 top-3 icono-campo text-sm"></i>
+            <i class="bi bi-person absolute left-3 top-3 icono-campo text-sm"></i>
             <input type="text" name="usuario" required placeholder="Tu usuario o tu DNI"
                    class="campo w-full pl-9 pr-3 py-2.5 text-sm">
           </div>
         </div>
 
         <div>
-          <label class="etiqueta block text-xs mb-1">Contraseña</label>
+          <label class="etiqueta block text-xs mb-1">Clave</label>
           <div class="relative">
-            <i class="fa-solid fa-lock absolute left-3 top-3 icono-campo text-sm"></i>
+            <i class="bi bi-lock absolute left-3 top-3 icono-campo text-sm"></i>
             <input type="password" name="clave" required placeholder="••••••••"
                    class="campo w-full pl-9 pr-3 py-2.5 text-sm">
           </div>
         </div>
 
         <button type="submit" class="btn-primary w-full py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer">
-          <i class="fa-solid fa-right-to-bracket"></i>
+          <i class="bi bi-box-arrow-in-right"></i>
           <span>Iniciar sesión</span>
         </button>
       </form>
 
       <div class="pt-2 text-center">
         <button type="button" onclick="abrirModalOlvido()" class="enlace-marca text-xs transition flex items-center justify-center gap-1.5 mx-auto rounded">
-          <i class="fa-solid fa-key text-[11px]"></i>
-          <span>¿Olvidaste tu contraseña?</span>
+          <i class="bi bi-key text-[11px]"></i>
+          <span>¿Olvidaste tu clave?</span>
         </button>
         <a href="{% url 'registro_cliente' %}" class="block mt-3 text-xs texto-suave font-semibold transition rounded">
           ¿Querés pedir una mudanza? <span class="text-marca underline underline-offset-2">Creá tu cuenta</span>
@@ -104,7 +104,7 @@
 
   </div>
   <a href="{% url 'inicio' %}" class="mt-5 text-sm texto-suave font-semibold flex items-center gap-2 hover:underline">
-    <i class="fa-solid fa-arrow-left"></i> Volver a la página de inicio
+    <i class="bi bi-arrow-left"></i> Volver a la página de inicio
   </a>
 </div>
 
@@ -113,10 +113,10 @@
   <div class="modal-tarjeta w-full max-w-md overflow-hidden flex flex-col">
     <div class="grad-brand p-4 font-bold flex justify-between items-center">
       <h3 class="text-base flex items-center gap-2">
-        <i class="fa-solid fa-key"></i>
+        <i class="bi bi-key"></i>
         Recuperar la clave
       </h3>
-      <button onclick="cerrarModalOlvido()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <button onclick="cerrarModalOlvido()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="bi bi-x-lg text-lg"></i></button>
     </div>
 
     <form onsubmit="solicitarRecuperacionClave(event)" class="p-6 space-y-4 text-xs sm:text-sm">
@@ -188,13 +188,13 @@ async function solicitarRecuperacionClave(e) {
     });
     const data = await res.json();
     if (!data.ok) {
-      errDiv.textContent = data.error || 'Error al restablecer contraseña.';
+      errDiv.textContent = data.error || 'No se pudo cambiar la clave. Probá de nuevo en un momento.';
       errDiv.classList.remove('hidden');
       return;
     }
 
     exitoDiv.innerHTML = `
-      <p class="font-bold mb-1"><i class="fa-solid fa-circle-check mr-1"></i> Listo, guardamos tu clave nueva</p>
+      <p class="font-bold mb-1"><i class="bi bi-check-circle-fill mr-1"></i> Listo, guardamos tu clave nueva</p>
       <p>Ya podés cerrar esta ventana e ingresar con tu DNI y la clave que elegiste.</p>
     `;
     exitoDiv.classList.remove('hidden');

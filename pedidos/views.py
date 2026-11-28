@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from usuarios.models import Pedido, PersonalPedido, Reprogramacion, Servicio, Usuario
 from usuarios.permisos import pantalla_inicio, requiere_permiso_api
 from usuarios.views import get_usuario_actual
-from . import mapa, materiales, reglas, verificacion
+from . import mapa, materiales, provincias, reglas, verificacion
 from .pdf import respuesta_pdf
 from .forms import (AnularForm, crear_cliente, AsignarPersonalForm, FiltroPedidosForm, InventarioFormSet, PedidoForm,
                     RegistroClienteForm, ReprogramarForm, ServiciosPedidoForm, objetos_para_elegir)
@@ -83,6 +83,8 @@ def lista(request):
         'sin_chofer': avisos.get(reglas.SIN_CHOFER),
         'puede_registrar': tiene_permiso(request.usuario, 'PED_REGISTRAR'),
         'bienvenida': request.session.pop('bienvenida', False),
+        # con filtros, la lista vacía ofrece limpiarlos; sin filtros, explica qué va a aparecer
+        'filtrado': any(v for k, v in request.GET.items() if k not in ('pagina', 'orden')),
     })
 
 
@@ -233,7 +235,7 @@ def _formulario_pedido(request, pedido=None):
         detalles = list(pedido.detalles.all())
         form = PedidoForm(initial={
             'fecha_servicio': pedido.fecha_servicio, 'hora_servicio': pedido.hora_servicio,
-            'origen': pedido.origen, 'destino': pedido.destino, 'vehiculo': pedido.patente_vehiculo_id,
+            **PedidoForm.direcciones_iniciales(pedido.origen, pedido.destino), 'vehiculo': pedido.patente_vehiculo_id,
             'lat_origen': pedido.lat_origen, 'lon_origen': pedido.lon_origen,
             'lat_destino': pedido.lat_destino, 'lon_destino': pedido.lon_destino,
             'servicio': next((d.idServicio_id for d in detalles if d.idServicio.Categoria == Servicio.PRINCIPAL), None),
@@ -252,13 +254,26 @@ def _formulario_pedido(request, pedido=None):
     if pedido and not items.is_bound:
         items_iniciales = [{'objeto': i.idObjeto_id, 'cantidad': i.Cantidad, 'fragil': i.Fragil,
                             'observacion': i.Observacion or ''} for i in pedido.inventario.all()]
+    # cada servicio con su anticipación mínima y si es a otra provincia, para avisar mientras se elige
+    servicios = list(_con_materiales(form.fields['servicio'].queryset))
+    for s in servicios:
+        s.nacional = provincias.es_nacional(s)
+        s.anticipacion = max(reglas.anticipacion_horas(s), reglas.HORAS_LIMITE_CLIENTE if pedido else 0)
+    # la lista de horas arranca en la primera que sirve (fecha_hora.js): sin servicio elegido, con la menor anticipación
+    if servicios:
+        form.fields['hora_servicio'].widget.attrs['data-anticipacion'] = min(s.anticipacion for s in servicios)
     return render(request, 'pedidos/nuevo.html', {
         'form': form, 'items': items, 'catalogo': catalogo, 'items_iniciales': items_iniciales, 'pedido': pedido,
+        'lados': [{'nombre': lado, 'titulo': titulo, 'provincia': form[f'provincia_{lado}'],
+                   'localidad': form[f'localidad_{lado}'], 'calle': form[f'calle_{lado}']}
+                  for lado, titulo in (('origen', 'Desde'), ('destino', 'Hasta'))],
+        'localidades_salta': provincias.LOCALIDADES_SALTA, 'salta': provincias.SALTA,
+        'anticipacion_local': reglas.ANTICIPACION_HORAS, 'anticipacion_nacional': reglas.ANTICIPACION_NACIONAL_HORAS,
         'horas_limite': reglas.HORAS_LIMITE_CLIENTE,
         'mapa_activo': bool(settings.ORS_API_KEY),  # «Elegir en el mapa» solo si hay clave
         'max_cantidad': reglas.MAX_CANTIDAD,
         # con sus materiales, para mostrarle al cliente qué incluye cada servicio
-        'servicios': _con_materiales(form.fields['servicio'].queryset),
+        'servicios': servicios,
         'adicionales': _con_materiales(form.fields['adicionales'].queryset),
         'elegido': str(form['servicio'].value() or ''),
         'adicionales_elegidos': [str(i) for i in form['adicionales'].value() or []],
@@ -629,6 +644,6 @@ def direccion_en_mapa(request):
     if not (-56 <= lat <= -21 and -74 <= lon <= -53):  # más o menos, la Argentina
         return JsonResponse({'ok': False, 'error': 'Elegí un punto dentro de la Argentina.'}, status=400)
     try:
-        return JsonResponse({'ok': True, 'direccion': mapa.direccion_de(lat, lon)})
+        return JsonResponse({'ok': True, **mapa.lugar_de(lat, lon)})
     except mapa.ErrorMapa as e:
         return JsonResponse({'ok': False, 'error': str(e)})

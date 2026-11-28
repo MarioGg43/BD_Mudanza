@@ -1,32 +1,85 @@
 // Fecha y hora del pedido (pedir, modificar y reprogramar):
 // - la fecha con un calendario en castellano (Flatpickr) que no deja elegir días pasados ni más de un año;
-// - en la lista de horas, si el día elegido es hoy, las que ya pasaron quedan apagadas.
-// El servidor revisa lo mismo (reglas._validar_fecha y _validar_hora): esto solo evita el error.
+// - la lista de horas muestra solo las que se pueden elegir: ni las que ya pasaron ni las que no
+//   llegan a la anticipación del servicio (data-anticipacion, en horas: «Pedir una mudanza» la cambia
+//   según el servicio elegido). Si hoy son las 10:30 y se pide con 2 horas, la lista arranca en 12:30.
+// El servidor revisa lo mismo (reglas._validar_fecha, _validar_hora y _validar_anticipacion): esto solo evita el error.
 (function () {
   const dos = (n) => String(n).padStart(2, '0');
-  const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); };
+  const iso = (d) => d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate());
+  const hoyISO = () => iso(new Date());
+  const PASO = 15; // minutos entre una hora y la siguiente de la lista
 
-  // Apaga las horas pasadas cuando la fecha es hoy, y avisa debajo de la lista
-  function revisarHoras(selectHora, inputFecha) {
-    const esHoy = inputFecha.value === hoyISO();
-    const ahora = new Date();
-    const yaPaso = dos(ahora.getHours()) + ':' + dos(ahora.getMinutes());
-    let primera = null;
-    [...selectHora.options].forEach((o) => {
-      if (!o.value) return;
-      o.disabled = esHoy && o.value <= yaPaso;
-      if (!o.disabled && !primera) primera = o.value;
-    });
-    if (selectHora.selectedOptions[0] && selectHora.selectedOptions[0].disabled) selectHora.value = '';
+  // el primer momento que se puede elegir: ahora más la anticipación, redondeado a los 15 minutos siguientes
+  function primerMomento(selectHora) {
+    const horas = Number(selectHora.dataset.anticipacion || 0);
+    const d = new Date(Date.now() + horas * 3600000 + 59999);   // + casi un minuto: la hora en curso ya pasó
+    d.setSeconds(0, 0);
+    d.setMinutes(Math.ceil(d.getMinutes() / PASO) * PASO);
+    return d;
+  }
+
+  function ayudaDe(selectHora) {
     let ayuda = selectHora.parentElement.querySelector('[data-ayuda-hora]');
     if (!ayuda) {
       ayuda = document.createElement('div');
       ayuda.className = 'form-text';
       ayuda.dataset.ayudaHora = '';
+      ayuda.setAttribute('role', 'status');
       selectHora.after(ayuda);
     }
-    ayuda.textContent = !esHoy ? '' : primera ? 'Para hoy, desde las ' + primera + '.' : 'Hoy ya no quedan horarios: elegí otro día.';
+    return ayuda;
   }
+
+  // Esconde las horas que no se pueden elegir ese día y dice desde qué hora se puede
+  function revisarHoras(selectHora, inputFecha) {
+    const desde = primerMomento(selectHora);
+    const horas = Number(selectHora.dataset.anticipacion || 0);
+    const [a, me, d] = (inputFecha.value || '').split('-').map(Number);
+    let primera = null, escondidas = 0;
+    [...selectHora.options].forEach((o) => {
+      if (!o.value) return;
+      const [h, m] = o.value.split(':').map(Number);
+      const no = Boolean(inputFecha.value) && new Date(a, me - 1, d, h, m) < desde;
+      o.disabled = no;
+      o.hidden = no;   // no aparece en la lista: al abrirla, arranca en la primera que se puede
+      if (no) escondidas++;
+      else if (!primera) primera = o.value;
+    });
+    if (selectHora.selectedOptions[0] && selectHora.selectedOptions[0].disabled) selectHora.value = '';
+    const dia = inputFecha.value === hoyISO() ? 'Para hoy' : 'Para ese día';
+    const porque = horas ? ` (se pide con ${horas} horas de anticipación)` : '';
+    ayudaDe(selectHora).textContent = !escondidas ? ''
+      : primera ? `${dia}, desde las ${primera}${porque}.` : `${dia} ya no quedan horarios${porque}: elegí otro día.`;
+  }
+
+  // El calendario arranca el primer día que tiene horarios. Si el día elegido ya no sirve (por ejemplo,
+  // se cambió a un servicio que se pide con 24 horas), se borra y se dice desde cuándo se puede.
+  function revisarCalendario(selectHora, inputFecha) {
+    const fp = inputFecha._flatpickr;
+    if (!fp) return '';
+    const minimo = [inputFecha.dataset.min || '', iso(primerMomento(selectHora))].sort().pop();
+    fp.set('minDate', minimo);   // Flatpickr a veces ya borra solo el día que quedó antes
+    if (inputFecha.value && inputFecha.value < minimo) fp.clear();
+    return minimo;
+  }
+
+  // para la pantalla que cambia la anticipación (el servicio elegido): window.fechaHora.revisar(selectHora)
+  window.fechaHora = {
+    revisar(selectHora) {
+      const inputFecha = document.getElementById(selectHora.dataset.horaDe);
+      if (!inputFecha) return;
+      const antes = inputFecha.value;
+      const minimo = revisarCalendario(selectHora, inputFecha);
+      revisarHoras(selectHora, inputFecha);
+      if (antes && minimo && antes < minimo) {   // el día elegido ya no sirve: se dice desde cuándo
+        const desde = primerMomento(selectHora);
+        const quien = selectHora.dataset.servicio ? `Con «${selectHora.dataset.servicio}» l` : 'L';
+        ayudaDe(selectHora).textContent = `${quien}o más pronto es el ${dos(desde.getDate())}/${dos(desde.getMonth() + 1)} `
+          + `a las ${dos(desde.getHours())}:${dos(desde.getMinutes())}: elegí de nuevo el día.`;
+      }
+    },
+  };
 
   document.querySelectorAll('input[data-calendario]').forEach((input) => {
     const selectHora = document.querySelector('select[data-hora-de="' + input.id + '"]');
@@ -53,9 +106,11 @@
       },
     });
     if (selectHora) {
-      revisarHoras(selectHora, input);
-      // si la página queda abierta, cada minuto se apaga la hora que va pasando
+      window.fechaHora.revisar(selectHora);
+      // si la página queda abierta, cada minuto (y al abrir la lista) se saca la hora que va pasando
       setInterval(() => revisarHoras(selectHora, input), 60000);
+      selectHora.addEventListener('focus', () => revisarHoras(selectHora, input));
+      selectHora.addEventListener('mousedown', () => revisarHoras(selectHora, input));
     }
   });
   // al volver de filtrar, «Hasta» ya arranca desde el «Desde» elegido

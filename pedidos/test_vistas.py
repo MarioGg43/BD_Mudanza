@@ -117,8 +117,8 @@ class ConsultaTest(BaseVistas):
 class RegistrarPantallaTest(BaseVistas):
     def datos(self, **cambios):
         manana = (timezone.localdate() + timedelta(days=1)).isoformat()
-        d = {'fecha_servicio': manana, 'hora_servicio': '10:15', 'origen': 'Av. Belgrano 100',
-             'destino': 'Mitre 50', 'servicio': self.local.id_servicio, 'vehiculo': 'AD-321-JK',
+        d = {'fecha_servicio': manana, 'hora_servicio': '10:15', 'calle_origen': 'Av. Belgrano 100', 'localidad_origen': 'Salta', 'provincia_origen': 'Salta',
+             'calle_destino': 'Mitre 50', 'localidad_destino': 'Salta', 'provincia_destino': 'Salta', 'servicio': self.local.id_servicio, 'vehiculo': 'AD-321-JK',
              'inv-TOTAL_FORMS': '2', 'inv-INITIAL_FORMS': '0', 'inv-MIN_NUM_FORMS': '1', 'inv-MAX_NUM_FORMS': '50',
              'inv-0-objeto': id_obj('Heladera'), 'inv-0-cantidad': '1', 'inv-0-fragil': 'on',
              'inv-1-objeto': id_obj('Cajas'), 'inv-1-cantidad': '10'}
@@ -139,6 +139,29 @@ class RegistrarPantallaTest(BaseVistas):
         self.assertContains(detalle, 'de 10:15 a 20:15 (aprox.)')
         self.assertContains(self.client.get('/pedidos/'), '10:15')
 
+    def test_las_direcciones_se_guardan_con_localidad_y_provincia(self):
+        self.entrar(CLIENTE)
+        en_3_dias = (timezone.localdate() + timedelta(days=3)).isoformat()   # se puede modificar hasta 24 h antes
+        self.client.post('/pedidos/nuevo/', self.datos(fecha_servicio=en_3_dias, localidad_origen='el carril',
+                                                       localidad_destino='Cerrillos'))
+        p = Pedido.objects.latest('id_pedido')
+        self.assertEqual((p.origen, p.destino), ('Av. Belgrano 100, El Carril, Salta', 'Mitre 50, Cerrillos, Salta'))
+        # al modificarlo, cada parte vuelve a su lugar
+        r = self.client.get(f'/pedidos/{p.pk}/modificar/')
+        self.assertEqual(r.context['form'].initial['localidad_origen'], 'El Carril')
+        self.assertEqual(r.context['form'].initial['calle_destino'], 'Mitre 50')
+
+    def test_el_servicio_tiene_que_corresponder_a_las_provincias(self):
+        self.entrar(CLIENTE)
+        antes = Pedido.objects.count()
+        # «Mudanza local» con el destino en Córdoba: se avisa y no se guarda
+        r = self.client.post('/pedidos/nuevo/', self.datos(localidad_destino='Córdoba', provincia_destino='Córdoba'))
+        self.assertContains(r, '«Mudanza local» es dentro de Salta, y una de las direcciones queda en Córdoba.')
+        # una provincia que no está en la lista no se acepta
+        r = self.client.post('/pedidos/nuevo/', self.datos(provincia_destino='Narnia'))
+        self.assertIn('provincia_destino', r.context['form'].errors)
+        self.assertEqual(Pedido.objects.count(), antes)
+
     def test_el_formulario_ofrece_un_servicio_y_la_lista_de_objetos(self):
         self.entrar(CLIENTE)
         r = self.client.get('/pedidos/nuevo/')
@@ -152,7 +175,9 @@ class RegistrarPantallaTest(BaseVistas):
         self.assertTrue(r.context['catalogo'][-1]['otro'])  # «Otro» al final
         self.assertContains(r, 'id="catalogo"')
         self.assertEqual(r.context['items_iniciales'], [])
-        self.assertNotContains(r, '<datalist')
+        # la única lista de sugerencias es la de localidades de Salta: los objetos se eligen en la ventana
+        self.assertContains(r, '<datalist', count=1)
+        self.assertContains(r, '<datalist id="localidadesSalta">')
         self.assertNotContains(r, 'Peso total')
 
     def test_si_vuelve_con_errores_conserva_los_objetos_cargados(self):
@@ -648,8 +673,8 @@ class FechaYHoraTest(BaseVistas):
         self.entrar(CLIENTE)
         manana = timezone.localdate() + timedelta(days=2)
         r = self.client.post('/pedidos/nuevo/', {
-            'fecha_servicio': manana.isoformat(), 'hora_servicio': '10:30', 'origen': 'Origen 1', 'destino': 'Destino 2',
-            'servicio': self.local.id_servicio, 'vehiculo': 'AD-321-JK',
+            'fecha_servicio': manana.isoformat(), 'hora_servicio': '10:30', 'calle_origen': 'Origen 1', 'localidad_origen': 'Salta', 'provincia_origen': 'Salta',
+            'calle_destino': 'Destino 2', 'localidad_destino': 'Salta', 'provincia_destino': 'Salta', 'servicio': self.local.id_servicio, 'vehiculo': 'AD-321-JK',
             'inv-TOTAL_FORMS': 1, 'inv-INITIAL_FORMS': 0, 'inv-MIN_NUM_FORMS': 1, 'inv-MAX_NUM_FORMS': 50,
             'inv-0-objeto': Objeto.objects.get(nom_objeto='Cajas').pk, 'inv-0-cantidad': 2})
         self.assertEqual(r.status_code, 302)
@@ -659,7 +684,7 @@ class FechaYHoraTest(BaseVistas):
         self.entrar(CLIENTE)
         r = self.client.post('/pedidos/nuevo/', {
             'fecha_servicio': (timezone.localdate() - timedelta(days=1)).isoformat(), 'hora_servicio': '10:30',
-            'origen': 'Origen 1', 'destino': 'Destino 2', 'servicio': self.local.id_servicio, 'vehiculo': 'AD-321-JK',
+            'calle_origen': 'Origen 1', 'localidad_origen': 'Salta', 'provincia_origen': 'Salta', 'calle_destino': 'Destino 2', 'localidad_destino': 'Salta', 'provincia_destino': 'Salta', 'servicio': self.local.id_servicio, 'vehiculo': 'AD-321-JK',
             'inv-TOTAL_FORMS': 1, 'inv-INITIAL_FORMS': 0, 'inv-MIN_NUM_FORMS': 1, 'inv-MAX_NUM_FORMS': 50,
             'inv-0-objeto': Objeto.objects.get(nom_objeto='Cajas').pk, 'inv-0-cantidad': 2})
         self.assertContains(r, 'tiene que ser de hoy en adelante')

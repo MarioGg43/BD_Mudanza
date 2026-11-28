@@ -76,8 +76,8 @@ class ClienteCambiaTest(BaseReglas):
         r = self.client.get(f'/pedidos/{self.p.pk}/modificar/')
         self.assertContains(r, f'Modificar pedido N° {self.p.pk}')
         self.assertEqual(len(r.context['items_iniciales']), 2)            # lo que ya tenía cargado
-        datos = {'fecha_servicio': self.dia(4).isoformat(), 'hora_servicio': '10:00', 'origen': 'Av. Belgrano 100, Salta',
-                 'destino': 'Mitre 50, Cerrillos', 'servicio': self.flete.id_servicio, 'vehiculo': 'AD-321-JK',
+        datos = {'fecha_servicio': self.dia(4).isoformat(), 'hora_servicio': '10:00', 'calle_origen': 'Av. Belgrano 100', 'localidad_origen': 'Salta', 'provincia_origen': 'Salta',
+                 'calle_destino': 'Mitre 50', 'localidad_destino': 'Cerrillos', 'provincia_destino': 'Salta', 'servicio': self.flete.id_servicio, 'vehiculo': 'AD-321-JK',
                  'inv-TOTAL_FORMS': '1', 'inv-INITIAL_FORMS': '0', 'inv-MIN_NUM_FORMS': '1', 'inv-MAX_NUM_FORMS': '50',
                  'inv-0-objeto': obj('Cajas').pk, 'inv-0-cantidad': '20'}
         r = self.client.post(f'/pedidos/{self.p.pk}/modificar/', datos)

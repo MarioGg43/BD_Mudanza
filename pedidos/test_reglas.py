@@ -10,7 +10,7 @@ from django.db import IntegrityError
 from django.test import TestCase
 from django.utils import timezone
 
-from pedidos import reglas
+from pedidos import provincias, reglas
 from decimal import Decimal
 
 from usuarios.models import DetallePedido, Objeto, Pedido, Servicio, Usuario, Vehiculo
@@ -59,6 +59,7 @@ class BaseReglas(TestCase):
         if mensaje:
             self.assertEqual(ctx.exception.errores[campo], mensaje)
         self.assertEqual(Pedido.objects.count(), antes)
+        return ctx.exception.errores[campo]
 
 
 class RegistrarPedidoTest(BaseReglas):
@@ -127,8 +128,8 @@ class RegistrarPedidoTest(BaseReglas):
         self.assertRechaza('fecha_servicio', fecha_servicio=self.dia(366))
 
     def test_se_puede_para_hoy(self):
-        if timezone.localtime().time() >= time(23, 59):
-            self.skipTest('A las 23:59 ya no queda hora válida para hoy.')
+        if timezone.localtime().time() >= time(21, 45):
+            self.skipTest('Después de las 21:45 ya no quedan 2 horas de anticipación para hoy.')
         p = self.registrar(fecha_servicio=self.dia(0), hora_servicio=time(23, 59))
         self.assertEqual(p.estado, Pedido.PENDIENTE)
 
@@ -155,14 +156,111 @@ class RegistrarPedidoTest(BaseReglas):
         with mock.patch('django.utils.timezone.now', return_value=ahora):
             self.assertRechaza('hora_servicio', 'Para hoy, elegí una hora que todavía no pasó.',
                                fecha_servicio=self.dia(0), hora_servicio=time(15, 0))
-            p = self.registrar(fecha_servicio=self.dia(0), hora_servicio=time(15, 15))
-        self.assertEqual(p.hora_servicio, time(15, 15))
+            # con menos de 2 horas de anticipación no se acepta, y dice la primera hora posible
+            self.assertRechaza('hora_servicio', f'Con «Mudanza local» hay que pedir con 2 horas de anticipación: '
+                                                f'lo más pronto es el {self.dia(0):%d/%m} a las 17:00.',
+                               fecha_servicio=self.dia(0), hora_servicio=time(16, 45))
+            p = self.registrar(fecha_servicio=self.dia(0), hora_servicio=time(17, 0))
+        self.assertEqual(p.hora_servicio, time(17, 0))
 
     def test_origen_vacio(self):
         self.assertRechaza('origen', origen='   ')
 
     def test_destino_igual_al_origen(self):
         self.assertRechaza('destino', destino='AV. BELGRANO 100, SALTA')
+
+    def test_la_mudanza_nacional_es_entre_provincias(self):
+        nacional = Servicio.objects.get(Tipo_servicio='Mudanza nacional')
+        # el caso de la exposición: de El Carril a Chicoana, las dos en Salta
+        self.assertRechaza('servicio', id_servicio=nacional.id_servicio, fecha_servicio=self.dia(3),
+                                     origen='Belgrano 100, El Carril', destino='San Martín 50, Chicoana')
+        p = self.registrar(id_servicio=nacional.id_servicio, fecha_servicio=self.dia(3), destino='Mitre 50, Córdoba')
+        self.assertEqual(p.estado, Pedido.PENDIENTE)
+
+    def test_la_mudanza_local_es_dentro_de_salta(self):
+        self.assertRechaza('servicio', destino='Mitre 50, Córdoba')            # mudanza local a otra provincia
+        self.assertRechaza('servicio', destino='Av. San Martín 300, San Salvador de Jujuy')
+        # calles con nombre de provincia y pueblos de Salta siguen siendo de Salta
+        self.registrar(destino='Mendoza 300, Salta')
+        self.registrar(destino='Belgrano 10, Rosario de Lerma', fecha_servicio=self.dia(2))
+
+    def test_la_mudanza_nacional_se_pide_con_24_horas(self):
+        nacional = Servicio.objects.get(Tipo_servicio='Mudanza nacional')
+        ahora = timezone.make_aware(datetime.combine(timezone.localdate(), time(10, 0)))
+        with mock.patch('django.utils.timezone.now', return_value=ahora):
+            with self.assertRaises(reglas.ErrorPedido) as ctx:
+                self.registrar(id_servicio=nacional.id_servicio, destino='Mitre 50, Córdoba',
+                               fecha_servicio=self.dia(1), hora_servicio=time(9, 0))
+            self.assertIn('hay que pedir con 24 horas de anticipación', ctx.exception.errores['hora_servicio'])
+            p = self.registrar(id_servicio=nacional.id_servicio, destino='Mitre 50, Córdoba',
+                               fecha_servicio=self.dia(1), hora_servicio=time(10, 0))
+        self.assertEqual(p.estado, Pedido.PENDIENTE)
+
+    def test_la_pantalla_avisa_las_reglas_mientras_se_elige(self):
+        s = self.client.session
+        s['usuario_dni'], s['usuario_rol'] = 29876543, 'Cliente'
+        s.save()
+        r = self.client.get('/pedidos/nuevo/')
+        # cada servicio lleva su anticipación y si es a otra provincia
+        self.assertContains(r, 'data-nombre="Mudanza nacional" data-anticipacion="24" data-nacional')
+        self.assertContains(r, 'data-nombre="Mudanza local" data-anticipacion="2"')
+        self.assertContains(r, 'se piden con 2 horas de anticipación')
+        # la lista de horas arranca con la menor anticipación (fecha_hora.js esconde las horas anteriores)
+        self.assertEqual(r.context['form'].fields['hora_servicio'].widget.attrs['data-anticipacion'], 2)
+        # cada dirección con la provincia de una lista (Salta ya elegida) y las localidades de Salta sugeridas
+        self.assertContains(r, '<option value="Salta" selected>Salta</option>', count=2, html=True)
+        self.assertContains(r, '<option value="Córdoba">Córdoba</option>', count=2, html=True)
+        self.assertContains(r, 'list="localidadesSalta"', count=2)
+        self.assertContains(r, '<option value="Rosario de Lerma"></option>', html=True)
+
+    def test_la_direccion_se_arma_con_sus_tres_partes(self):
+        from pedidos.forms import PedidoForm
+        self.assertEqual(provincias.componer('Belgrano  100', 'El Carril', 'Salta'), 'Belgrano 100, El Carril, Salta')
+        self.assertEqual(provincias.componer('Belgrano 1250', 'Salta', 'Salta'), 'Belgrano 1250, Salta')
+        self.assertEqual(provincias.componer('Mitre 50', 'Villa Carlos Paz', 'Córdoba'), 'Mitre 50, Villa Carlos Paz, Córdoba')
+        # la provincia se lee del final, sin adivinar: aunque la localidad no esté en ninguna lista
+        self.assertEqual(provincias.provincia_de('Sarmiento 9, Tafí del Valle, Tucumán'), 'Tucumán')
+        self.assertEqual(provincias.provincia_de('Belgrano 100, Colonia Santa Rosa, Salta'), 'Salta')
+        # y al modificar un pedido se separa en sus partes, también los escritos de corrido
+        self.assertEqual(provincias.partes('Belgrano 100, El Carril, Salta'), ('Belgrano 100', 'El Carril', 'Salta'))
+        self.assertEqual(provincias.partes('Mitre 50, Córdoba'), ('Mitre 50', 'Córdoba', 'Córdoba'))
+        self.assertEqual(provincias.partes('Los Ceibos 340, Cerrillos'), ('Los Ceibos 340', 'Cerrillos', 'Salta'))
+        self.assertEqual(provincias.partes('Av. Belgrano 1250'), ('Av. Belgrano 1250', 'Salta', 'Salta'))
+        self.assertEqual(PedidoForm.direcciones_iniciales('Belgrano 100, El Carril, Salta', 'Mitre 50, Córdoba'), {
+            'calle_origen': 'Belgrano 100', 'localidad_origen': 'El Carril', 'provincia_origen': 'Salta',
+            'calle_destino': 'Mitre 50', 'localidad_destino': 'Córdoba', 'provincia_destino': 'Córdoba'})
+
+    def test_el_formulario_arma_y_revisa_las_direcciones(self):
+        from pedidos.forms import PedidoForm
+        datos = {'calle_origen': ' Belgrano   100 ', 'localidad_origen': 'el carril', 'provincia_origen': 'Salta',
+                 'calle_destino': 'Sarmiento 9', 'localidad_destino': 'Tafí del Valle', 'provincia_destino': 'Tucumán'}
+        form = PedidoForm(datos)
+        form.is_valid()
+        self.assertEqual(form.cleaned_data['origen'], 'Belgrano 100, El Carril, Salta')   # «el carril» como en la lista
+        self.assertEqual(form.cleaned_data['destino'], 'Sarmiento 9, Tafí del Valle, Tucumán')
+        form = PedidoForm({**datos, 'calle_origen': '12', 'localidad_destino': 'xx', 'provincia_destino': 'Narnia'})
+        form.is_valid()
+        self.assertEqual(form.errors['calle_origen'], ['Escribí la calle y el número, por ejemplo Av. Belgrano 1250.'])
+        self.assertEqual(form.errors['localidad_destino'], ['Escribí la localidad, por ejemplo Cerrillos.'])
+        self.assertIn('provincia_destino', form.errors)                                 # solo las de la lista
+        # los errores de las reglas sobre «origen» y «destino» van debajo de la calle
+        form.add_error('destino', 'Escribí la dirección de destino con la calle y el número.')
+        self.assertIn('Escribí la dirección de destino con la calle y el número.', form.errors['calle_destino'])
+
+    def test_la_mudanza_dentro_de_otra_provincia_no_se_hace(self):
+        nacional = Servicio.objects.get(Tipo_servicio='Mudanza nacional')
+        mensaje = self.assertRechaza('servicio', id_servicio=nacional.id_servicio, fecha_servicio=self.dia(3),
+                                     origen='Mitre 50, Córdoba', destino='Colón 20, Villa Carlos Paz, Córdoba')
+        self.assertIn('Las dos direcciones quedan en Córdoba', mensaje)
+        # de una provincia a otra, aunque ninguna sea Salta, es «Mudanza nacional»
+        p = self.registrar(id_servicio=nacional.id_servicio, fecha_servicio=self.dia(3),
+                           origen='Mitre 50, Córdoba', destino='San Martín 9, Mendoza')
+        self.assertEqual(p.estado, Pedido.PENDIENTE)
+
+    def test_una_direccion_sin_sentido(self):
+        # «asdasd» u otras cosas que no son una dirección no se aceptan
+        for raro in ('1234', 'aaaaaa', '.....', 'A 1'):
+            self.assertRechaza('origen', origen=raro)
 
     def test_sin_servicio(self):
         self.assertRechaza('servicio', 'Elegí un servicio.', id_servicio=None)
@@ -272,9 +370,10 @@ class VehiculosLibresTest(BaseReglas):
 
     def test_una_mudanza_de_varios_dias_ocupa_todos_esos_dias(self):
         nacional = Servicio.objects.get(Tipo_servicio='Mudanza nacional')
-        self.registrar(id_servicio=nacional.id_servicio)                        # 48 horas desde mañana a las 9
-        self.assertNotIn('AD-321-JK', self.patentes(self.dia(2), time(12, 0)))
-        self.assertIn('AD-321-JK', self.patentes(self.dia(3), time(9, 0)))
+        self.registrar(id_servicio=nacional.id_servicio, fecha_servicio=self.dia(2),  # 48 horas desde pasado mañana
+                       destino='Mitre 50, Córdoba')
+        self.assertNotIn('AD-321-JK', self.patentes(self.dia(3), time(12, 0)))
+        self.assertIn('AD-321-JK', self.patentes(self.dia(4), time(9, 0)))
 
     def test_un_pedido_anulado_no_ocupa(self):
         p = self.registrar()
@@ -296,7 +395,8 @@ class DuracionTest(BaseReglas):
         self.assertEqual(p.horario, 'de 08:30 a 18:30 (aprox.)')
         self.assertEqual(p.hasta, '18:30')
         nacional = Servicio.objects.get(Tipo_servicio='Mudanza nacional')
-        q = self.registrar(id_servicio=nacional.id_servicio, patente='AE-123-CD')
+        q = self.registrar(id_servicio=nacional.id_servicio, patente='AE-123-CD', fecha_servicio=self.dia(2),
+                           destino='Mitre 50, Córdoba')
         fin = q.fecha_servicio + timedelta(days=2)
         self.assertEqual(q.horario, f'desde las 09:00 hasta el {fin:%d/%m} a las 09:00 (aprox.)')
         self.assertEqual(q.hasta, f'{fin:%d/%m} 09:00')
@@ -478,7 +578,8 @@ class VehiculoOcupadoTest(BaseReglas):
         return reglas.vehiculos_libres(pedido.inicio, pedido.duracion_horas).values_list('patente', flat=True)
 
     def test_un_pendiente_vencido_no_ocupa_el_vehiculo(self):
-        p = self.registrar(fecha_servicio=self.dia(0), hora_servicio=(timezone.localtime() + timedelta(hours=1)).time()) \
+        p = self.registrar(fecha_servicio=self.dia(0), hora_servicio=(timezone.localtime() + timedelta(hours=1)).time(),
+                           por_la_empresa=True) \
             if timezone.localtime().hour < 23 else None
         if p is None:
             self.skipTest('muy tarde para armar el caso en el mismo día')

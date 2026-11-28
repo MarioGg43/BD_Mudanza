@@ -304,7 +304,7 @@ class ParaCerrarTest(TestCase):
         from usuarios.models import Servicio
         nuevo = lambda dias: reglas.registrar_pedido(
             Usuario.objects.get(DNI=29876543), timezone.localdate() + timedelta(days=dias), time(9, 0),
-            'A 1', 'B 2', Servicio.objects.get(Tipo_servicio='Flete urbano').id_servicio,
+            'Av. Belgrano 100, Salta', 'Mitre 50, Cerrillos', Servicio.objects.get(Tipo_servicio='Flete urbano').id_servicio,
             'AD-321-JK', [{'objeto': Objeto.objects.get(nom_objeto='Cajas'), 'cantidad': 1}])
         hecho, vencido, futuro = nuevo(1), nuevo(2), nuevo(3)
         reglas.asignar_personal(hecho.pk, Usuario.objects.get(DNI=CHOFER).pk)

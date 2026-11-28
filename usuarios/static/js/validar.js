@@ -40,6 +40,8 @@
     patente: 'patente',
     marca_modelo: 'nombre-cosa', nom_objeto: 'nombre-cosa', nom_material: 'nombre-cosa', tipo_servicio: 'nombre-cosa',
     unidad_material: 'nombre-cosa',
+    origen: 'direccion', destino: 'direccion', calle_origen: 'direccion', calle_destino: 'direccion',
+    localidad_origen: 'localidad', localidad_destino: 'localidad',
     motivo: 'texto', observacion: 'texto', observaciones: 'texto', detalleobjeto: 'texto', queesotro: 'nombre-cosa',
   };
   const PAREJA = { confirmar_clave: 'nueva_clave', confirmar: 'nueva', clave2: 'clave', olvidoconfirmar: 'olvidoNueva' };
@@ -49,6 +51,7 @@
   function regla(c) {
     if (c.dataset.validar) return c.dataset.validar;
     if (c.type === 'hidden' || c.type === 'checkbox' || c.type === 'radio' || c.type === 'submit') return '';
+    if (c.tagName === 'SELECT') return '';
     let k = clave(c);
     const id = (c.id || '').toLowerCase();
     if (POR_NOMBRE[id]) k = id;
@@ -147,6 +150,7 @@
     if (c.disabled || c.closest('[hidden]') || (c.type !== 'hidden' && c.offsetParent === null && c.type !== 'radio')) return '';
     const r = regla(c);
     const v = (c.value || '').trim();
+    if (c.dataset.vError && v) return c.dataset.vError;  // una regla de la pantalla (por ejemplo, la anticipación)
     if (c.type === 'radio') {
       if (!c.required || !c.form) return '';
       const grupo = c.form.querySelectorAll(`input[type="radio"][name="${c.name}"]`);
@@ -218,6 +222,12 @@
       }
       case 'texto':
         if (letras(v) < 3 || repite(v, 4)) return 'Escribilo con palabras (al menos 3 letras).';
+        break;
+      case 'direccion':
+        if (letras(v) < 3 || repite(v, 4)) return 'Escribí la calle y el número, por ejemplo Av. Belgrano 1250.';
+        break;
+      case 'localidad':
+        if (letras(v) < 3 || repite(v, 4)) return 'Escribí la localidad, por ejemplo Cerrillos.';
         break;
       case 'numero': {
         if (c.validity && c.validity.badInput) return 'Escribí solo números.';
@@ -348,7 +358,7 @@
     ocultarErrorDelServidor(c);
     c.dataset.vTocado = '1';
     const aviso = limpiar(c);
-    if (regla(c) === 'persona') mayusculaInicial(c);
+    if (regla(c) === 'persona' || regla(c) === 'localidad') mayusculaInicial(c);
     if (aviso) mostrar(c, aviso, true);
     else revisar(c);
     // si cambia la clave, la repetida se vuelve a revisar
@@ -534,4 +544,6 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preparar);
   else preparar();
+  // para revisar desde la consola qué regla tiene cada campo y qué diría: validarCampo.regla(campo)
+  window.validarCampo = { regla, problema, revisar };
 })();

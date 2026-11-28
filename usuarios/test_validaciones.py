@@ -109,6 +109,23 @@ class PantallasTest(TestCase):
         self.assertContains(r, 'id="avisos"')
         self.assertContains(r, 'está activo otra vez.')
 
+    def test_ningun_comentario_de_plantilla_se_imprime_en_pantalla(self):
+        # un {# … #} de varias líneas Django no lo oculta: se ve en la pantalla (pasó con el tablero)
+        import glob
+        for ruta in glob.glob('*/templates/**/*.html', recursive=True):
+            for n, linea in enumerate(open(ruta, encoding='utf-8'), 1):
+                if '{#' in linea:
+                    self.assertIn('#}', linea, f'{ruta}:{n}: usar {{% comment %}} para un comentario de varias líneas')
+
+    def test_ninguna_pantalla_repite_el_nombre_de_una_funcion(self):
+        # dos «function marcar» en la misma página: la segunda pisa a la primera sin avisar
+        # (pasó en «Pedir una mudanza»: dejó de abrir la ventana «Agregar objeto»)
+        import glob
+        import re
+        for ruta in glob.glob('*/templates/**/*.html', recursive=True) + glob.glob('*/static/js/*.js'):
+            nombres = re.findall(r'\bfunction\s+(\w+)\s*\(', open(ruta, encoding='utf-8').read())
+            self.assertEqual({n for n in nombres if nombres.count(n) > 1}, set(), ruta)
+
     def test_las_preguntas_usan_el_cartel_propio_y_no_la_ventanita_del_navegador(self):
         import glob
         for ruta in glob.glob('*/templates/**/*.html', recursive=True):

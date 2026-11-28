@@ -21,6 +21,9 @@
   async function dibujar(caja) {
     const info = caja.querySelector('[data-mapa-info]');
     const lienzo = caja.querySelector('[data-mapa-lienzo]');
+    // mientras llega el recorrido: el lugar del mapa con un brillo y el texto con una ruedita
+    lienzo.classList.add('cargando-brillo');
+    info.classList.add('cargando-texto');
     let datos;
     try {
       const r = await fetch(caja.dataset.mapaRecorrido, { headers: { Accept: 'application/json' } });
@@ -28,6 +31,8 @@
     } catch (e) {
       datos = { ok: false, error: 'No se pudo cargar el mapa.' };
     }
+    lienzo.classList.remove('cargando-brillo');
+    info.classList.remove('cargando-texto');
     if (!datos.ok) {
       // sin mapa: queda el aviso y el botón «Cómo llegar»
       info.textContent = datos.error || 'No se pudo cargar el mapa.';
