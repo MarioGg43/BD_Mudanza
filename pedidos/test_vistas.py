@@ -213,15 +213,17 @@ class RegistrarPantallaTest(BaseVistas):
         self.assertContains(r, 'data-precio="25000.00"')
 
     def test_la_ventana_de_objetos_deja_cargar_varios_y_volver(self):
-        # «Agregar y cargar otro» deja la ventana abierta para el siguiente objeto, y
-        # «Volver a elegir otro objeto» deshace la elección sin cerrarla
+        # la ventana va en dos pasos (qué es / cuántos y cómo); «Agregar y cargar otro» la deja
+        # abierta para el siguiente objeto, y «Cambiar» vuelve al paso 1 sin cerrarla
         self.entrar(CLIENTE)
         r = self.client.get('/pedidos/nuevo/')
+        self.assertContains(r, '<span>1</span>Qué es', html=True)
+        self.assertContains(r, '<span>2</span>Cuántos y cómo', html=True)
         self.assertContains(r, 'id="guardarYOtro"')
         self.assertContains(r, 'Agregar y cargar otro')
         self.assertContains(r, 'id="cambiarObjeto"')
-        self.assertContains(r, 'Volver a elegir otro objeto')
         self.assertContains(r, 'id="agregadosEnVentana"')
+        self.assertContains(r, 'data-paso-cantidad="1"')                 # la cantidad con «−» y «+»
 
     def test_otro_con_observacion(self):
         self.entrar(CLIENTE)
