@@ -212,18 +212,20 @@ class RegistrarPantallaTest(BaseVistas):
         self.assertContains(r, '>Embalaje — $25.000</label>')
         self.assertContains(r, 'data-precio="25000.00"')
 
-    def test_la_ventana_de_objetos_deja_cargar_varios_y_volver(self):
-        # la ventana va en dos pasos (qué es / cuántos y cómo); «Agregar y cargar otro» la deja
-        # abierta para el siguiente objeto, y «Cambiar» vuelve al paso 1 sin cerrarla
+    def test_la_ventana_de_objetos_es_una_lista_con_casillas(self):
+        # todos los objetos como tarjetas con casilla: se tildan varios de una vez, y en cada uno se
+        # ajusta la cantidad y si es frágil; «Otro» y «Editar» usan la vista de un solo objeto
         self.entrar(CLIENTE)
         r = self.client.get('/pedidos/nuevo/')
-        self.assertContains(r, '<span>1</span>Qué es', html=True)
-        self.assertContains(r, '<span>2</span>Cuántos y cómo', html=True)
-        self.assertContains(r, 'id="guardarYOtro"')
-        self.assertContains(r, 'Agregar y cargar otro')
-        self.assertContains(r, 'id="cambiarObjeto"')
-        self.assertContains(r, 'id="agregadosEnVentana"')
-        self.assertContains(r, 'data-paso-cantidad="1"')                 # la cantidad con «−» y «+»
+        self.assertContains(r, '¿Qué hay que llevar?')
+        self.assertContains(r, 'Tocá todo lo que va en la mudanza y ajustá cuántos son.')
+        self.assertContains(r, 'Agregar objetos</button>')
+        self.assertContains(r, 'id="volverALista"')
+        self.assertContains(r, 'id="resumenElegidos"')
+        self.assertContains(r, 'vo-mini-cantidad')                       # la cantidad dentro de la tarjeta
+        self.assertContains(r, 'data-paso-cantidad="1"')                 # y con «−» y «+» al editar uno
+        self.assertNotContains(r, 'Agregar y cargar otro')               # ya no hace falta: se tildan varios
+        self.assertNotContains(r, 'id="guardarYOtro"')
 
     def test_otro_con_observacion(self):
         self.entrar(CLIENTE)

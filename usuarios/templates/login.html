@@ -108,6 +108,38 @@
   </a>
 </div>
 
+{% if cartel %}
+<!-- CARTEL: NO PUEDE ENTRAR (DADO DE BAJA O SUSPENDIDO) -->
+<div id="cartelBloqueo" class="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4"
+     role="alertdialog" aria-modal="true" aria-labelledby="cartelTitulo" aria-describedby="cartelTexto">
+  <div class="modal-tarjeta cartel-bloqueo w-full max-w-md overflow-hidden text-center">
+    <div class="grad-brand cartel-bloqueo-cabeza">
+      <span class="cartel-bloqueo-icono" aria-hidden="true"><i class="bi {% if cartel.tipo == 'suspension' %}bi-person-lock{% else %}bi-person-x{% endif %}"></i></span>
+    </div>
+    <div class="cartel-bloqueo-cuerpo p-6 space-y-3">
+      <h3 id="cartelTitulo" class="text-lg font-bold texto-tinta">{{ cartel.titulo }}</h3>
+      <p id="cartelTexto" class="text-sm texto-suave">{{ cartel.texto }}</p>
+      {% if cartel.motivo %}
+      <div class="caja-suave p-3 rounded-xl text-left text-sm">
+        <span class="block text-[11px] font-semibold texto-suave uppercase tracking-wider mb-0.5">Motivo</span>
+        <span class="texto-tinta">{{ cartel.motivo }}</span>
+      </div>
+      {% endif %}
+      <button type="button" id="cartelEntendido" class="btn-primary w-full py-2.5 rounded-xl text-sm font-semibold mt-2">Entendido</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const cartel = document.getElementById('cartelBloqueo');
+  const cerrar = () => cartel.remove();
+  document.getElementById('cartelEntendido').addEventListener('click', cerrar);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.contains(cartel)) cerrar(); });
+  document.getElementById('cartelEntendido').focus();
+})();
+</script>
+{% endif %}
+
 <!-- MODAL: RECUPERAR CONTRASEÑA -->
 <div id="modalOlvido" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center p-4">
   <div class="modal-tarjeta w-full max-w-md overflow-hidden flex flex-col">

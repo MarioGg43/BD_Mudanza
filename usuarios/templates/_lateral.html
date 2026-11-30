@@ -35,6 +35,9 @@
         <a href="{% url 'pedidos_lista' %}"{% if '/pedidos/' in ruta %} class="activo" aria-current="page"{% endif %}>
             <i class="bi bi-box-seam"></i>Pedidos{% if pedidos_pendientes %}<span class="lateral-numero">{{ pedidos_pendientes }}</span>{% endif %}</a>
         {% endif %}
+        {% if 'PED_GESTIONAR' in permisos %}
+        <a href="{% url 'dias_sin_servicio' %}"{% if vista == 'dias_sin_servicio' %} class="activo" aria-current="page"{% endif %}><i class="bi bi-calendar-x"></i>Días sin servicio</a>
+        {% endif %}
         {% if 'MUDANZAS_OPERAR' in permisos %}
         <a href="{% url 'usuario_portal' %}"{% if vista == 'usuario_portal' %} class="activo" aria-current="page"{% endif %}><i class="bi bi-person-badge"></i>Portal del personal</a>
         {% endif %}

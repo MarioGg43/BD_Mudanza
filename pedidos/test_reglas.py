@@ -697,6 +697,28 @@ class OtroRepetidoTest(BaseReglas):
                            items=[{'objeto': obj('Otro'), 'cantidad': 1, 'observacion': 'silla'}])
         self.assertRechaza('inventario', items=[{'objeto': obj('Otro'), 'cantidad': 1, 'observacion': 'COLCHON'}])
 
+    def test_otro_con_algo_de_la_lista_mal_escrito(self):
+        # «eladera» es la heladera con un error: se elige de la lista, no como «Otro»
+        self.assertRechaza('inventario', 'Objeto 1: «eladera» se parece a «Heladera», que ya está en la lista. '
+                                         'Si es eso, elegilo de ahí; si es otra cosa, escribilo de otra forma.',
+                           items=[{'objeto': obj('Otro'), 'cantidad': 1, 'observacion': 'eladera'}])
+        # también con el detalle después del nombre
+        self.assertRechaza('inventario', items=[{'objeto': obj('Otro'), 'cantidad': 1, 'observacion': 'Meza — de vidrio'}])
+        self.assertRechaza('inventario', items=[{'objeto': obj('Otro'), 'cantidad': 1, 'observacion': 'Silla — de madera'}])
+
+    def test_los_errores_de_tipeo_que_reconoce(self):
+        lista = [o for o in Objeto.objects.filter(Activo=True) if not o.es_otro]
+        for escrito, quiso in [('eladera', 'Heladera'), ('heladeraa', 'Heladera'), ('elaera', 'Heladera'),
+                               ('telebisor', 'Televisor'), ('lavaropas', 'Lavarropas'), ('meza', 'Mesa'),
+                               ('sila', 'Sillas'), ('biblioteka', 'Biblioteca'), ('bisicleta', 'Bicicleta'),
+                               ('micro ondas', 'Microondas'), ('cosina', 'Cocina'), ('escritoro', 'Escritorio')]:
+            with self.subTest(escrito):
+                self.assertEqual(str(reglas.parecido_del_catalogo(escrito, lista)), quiso)
+        # lo que es otra cosa no se confunde (las palabras cortas tienen que sonar igual)
+        for escrito in ['cama', 'piano', 'cuna', 'acuario', 'mesita', 'sofá', 'caja fuerte', 'pc']:
+            with self.subTest(escrito):
+                self.assertIsNone(reglas.parecido_del_catalogo(escrito, lista))
+
     def test_otro_con_algo_nuevo_se_acepta(self):
         p = self.registrar(items=[{'objeto': obj('Otro'), 'cantidad': 1, 'observacion': 'Mesa de luz'}])
         self.assertEqual(p.inventario.get().Observacion, 'Mesa de luz')

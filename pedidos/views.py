@@ -11,12 +11,12 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from usuarios.models import Pedido, PersonalPedido, Reprogramacion, Servicio, Usuario
+from usuarios.models import DiaSinServicio, Pedido, PersonalPedido, Reprogramacion, Servicio, Usuario
 from usuarios.permisos import pantalla_inicio, requiere_permiso_api
 from usuarios.views import get_usuario_actual
 from . import mapa, materiales, provincias, reglas, verificacion
 from .pdf import respuesta_pdf
-from .forms import (AnularForm, crear_cliente, AsignarPersonalForm, FiltroPedidosForm, InventarioFormSet, PedidoForm,
+from .forms import (AnularForm, crear_cliente, AsignarPersonalForm, CerrarDiasForm, FiltroPedidosForm, InventarioFormSet, PedidoForm,
                     RegistroClienteForm, ReprogramarForm, ServiciosPedidoForm, objetos_para_elegir)
 from .permisos import requiere_permiso, tiene_permiso
 
@@ -138,7 +138,7 @@ def detalle(request, id_pedido):
         'siguiente': siguiente, 'comparte_siguiente': siguiente and reglas.que_comparten(pedido, siguiente),
         'anterior': anterior, 'comparte_anterior': anterior and reglas.que_comparten(anterior, pedido),
         'chofer': next((x.idUsuario for x in personal if x.Funcion == PersonalPedido.CHOFER), None),
-        'ayudantes': [x.idUsuario for x in personal if x.Funcion == PersonalPedido.AYUDANTE],
+        'ayudantes': [x for x in personal if x.Funcion == PersonalPedido.AYUDANTE],  # con su tarea
         'se_puede_asignar': pedido.estado in Pedido.ACTIVOS and not pedido.ya_empezo,
         'puede_gestionar': tiene_permiso(request.usuario, 'PED_GESTIONAR'),
         'es_mio': pedido.idUsuario_id == request.usuario.id_usuario,
@@ -338,7 +338,8 @@ def asignar(request, id_pedido):
         return redirect('pedidos_detalle', id_pedido=id_pedido)
     actual = list(pedido.personal.all())
     inicial = {'chofer': next((x.idUsuario_id for x in actual if x.Funcion == PersonalPedido.CHOFER), None),
-               'ayudantes': [x.idUsuario_id for x in actual if x.Funcion == PersonalPedido.AYUDANTE]}
+               'ayudantes': [x.idUsuario_id for x in actual if x.Funcion == PersonalPedido.AYUDANTE],
+               'tareas': {x.idUsuario_id: x.Tarea for x in actual if x.Funcion == PersonalPedido.AYUDANTE}}
     sugerido = None
     form = AsignarPersonalForm(request.POST or None, pedido=pedido, initial=dict(inicial))
     if not inicial['chofer']:
@@ -350,7 +351,7 @@ def asignar(request, id_pedido):
     if request.method == 'POST' and form.is_valid():
         try:
             reglas.asignar_personal(id_pedido, form.cleaned_data['chofer'].pk,
-                                    [a.pk for a in form.cleaned_data['ayudantes']])
+                                    [a.pk for a in form.cleaned_data['ayudantes']], form.tareas())
         except reglas.ErrorPedido as e:
             for campo, mensaje in e.errores.items():
                 form.add_error(campo if campo in form.fields else None, mensaje)
@@ -647,3 +648,41 @@ def direccion_en_mapa(request):
         return JsonResponse({'ok': True, **mapa.lugar_de(lat, lon)})
     except mapa.ErrorMapa as e:
         return JsonResponse({'ok': False, 'error': str(e)})
+
+
+# ---------------------------------------------------------------- días sin servicio
+MOTIVOS_CIERRE = ['Día libre', 'Feriado', 'Vacaciones', 'Inventario del depósito']
+
+
+@requiere_permiso('PED_GESTIONAR')
+def dias_sin_servicio(request):
+    """Los días que la empresa no trabaja: se cargan acá y en el calendario del pedido salen en gris."""
+    form = CerrarDiasForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        d = form.cleaned_data
+        try:
+            cierre = reglas.cerrar_dias(request.usuario, d['desde'], d.get('hasta'), d['motivo'])
+        except reglas.ErrorPedido as e:
+            for campo, mensaje in e.errores.items():
+                form.add_error(campo if campo in form.fields else None, mensaje)
+        else:
+            messages.success(request, f'Listo: la empresa no trabaja {cierre.periodo} ({cierre.motivo}). '
+                                      'En el calendario del pedido esos días salen en gris.')
+            return redirect('dias_sin_servicio')
+    hoy = timezone.localdate()
+    return render(request, 'pedidos/dias_sin_servicio.html', {
+        'form': form, 'motivos': MOTIVOS_CIERRE, 'proximos': reglas.proximos_cierres(), 'hoy': hoy,
+        'anteriores': DiaSinServicio.objects.filter(hasta__lt=hoy).select_related('usuario').order_by('-desde')[:10],
+    })
+
+
+@requiere_permiso('PED_GESTIONAR')
+@require_POST
+def abrir_dias(request, id_cierre):
+    try:
+        cierre = reglas.abrir_dias(id_cierre)
+    except reglas.ErrorPedido as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, f'Se volvió a abrir {cierre.periodo}: ya se pueden pedir mudanzas esos días.')
+    return redirect('dias_sin_servicio')

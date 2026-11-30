@@ -111,7 +111,9 @@
               {% endif %}
             </td>
             <td class="p-3 sm:p-4 text-center font-bold">
-              {% if u.Activo %}
+              {% if u.Activo and u.suspendido %}
+              <span class="estado estado-suspendido" title="Suspensión {{ u.suspension_texto }}">En suspensión</span>
+              {% elif u.Activo %}
               <span class="estado estado-activo">Sí</span>
               {% else %}
               <span class="estado estado-inactivo">No</span>
@@ -129,6 +131,9 @@
               {% if u.FechaBaja %}
               <div class="text-[10px] text-racing-red font-semibold">Baja: {{ u.FechaBaja|date:"d/m/Y H:i" }}</div>
               {% endif %}
+              {% if u.Activo and u.suspendido %}
+              <div class="texto-suspension">Suspensión {{ u.suspension_texto }}<span class="block font-normal">{{ u.MotivoSuspension }}</span></div>
+              {% endif %}
             </td>
             <td class="p-3 sm:p-4 text-right">
               <div class="flex justify-end gap-1.5">
@@ -136,6 +141,12 @@
                 {% if 'PED_GESTIONAR' in permisos and u.idRol.nom_rol == 'Cliente' %}
                 <a href="{% url 'pedidos_lista' %}?cliente={{ u.id_usuario }}" class="accion accion-editar p-1.5 rounded-lg text-xs" title="Ver sus pedidos ({{ u.cant_pedidos }})">
                   <i class="bi bi-truck"></i><span class="ml-1">{{ u.cant_pedidos }}</span>
+                </a>
+                {% endif %}
+                <!-- Mudanzas que hizo el empleado -->
+                {% if u.idRol.nom_rol != 'Cliente' and u.idRol.nom_rol != 'Administrador' %}
+                <a href="{% url 'mudanzas_empleado' u.DNI %}" class="accion accion-neutra p-1.5 rounded-lg text-xs" title="Mudanzas que hizo">
+                  <i class="bi bi-clock-history"></i>
                 </a>
                 {% endif %}
                 <!-- Modificar Correo -->
@@ -149,6 +160,18 @@
                 <button onclick="abrirModalRestablecer('{{ u.DNI }}', '{{ u.Apellido }}', '{{ u.Nombre }}', '{{ u.NombreUsuario }}')" class="accion accion-clave p-1.5 rounded-lg text-xs" title="Restablecer Clave">
                   <i class="bi bi-key"></i>
                 </button>
+                {% endif %}
+                <!-- Suspender o levantar la suspensión (solo personal, nunca a uno mismo) -->
+                {% if 'USR_BAJA' in permisos and u.Activo and u.idRol.nom_rol != 'Cliente' and u.DNI != usuario_actual.DNI %}
+                {% if u.suspendido %}
+                <button onclick="levantarSuspension('{{ u.DNI }}', '{{ u.Apellido|escapejs }}', '{{ u.Nombre|escapejs }}')" class="accion accion-reactivar p-1.5 rounded-lg text-xs" title="Levantar la suspensión">
+                  <i class="bi bi-play-circle"></i>
+                </button>
+                {% else %}
+                <button onclick="abrirModalSuspender('{{ u.DNI }}', '{{ u.Apellido|escapejs }}', '{{ u.Nombre|escapejs }}', '{{ u.idRol.nom_rol|escapejs }}')" class="accion accion-suspender p-1.5 rounded-lg text-xs" title="Suspender">
+                  <i class="bi bi-pause-circle"></i>
+                </button>
+                {% endif %}
                 {% endif %}
                 <!-- Baja o Reactivar -->
                 {% if 'USR_BAJA' in permisos %}
@@ -328,6 +351,69 @@
 </div>
 
 
+
+<!-- MODAL: SUSPENDER A UN EMPLEADO -->
+<div id="modalSuspender" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center p-4"
+     role="dialog" aria-modal="true" aria-labelledby="tituloSuspender">
+  <div class="modal-tarjeta w-full max-w-md overflow-hidden flex flex-col">
+    <div class="grad-brand p-4 font-bold flex justify-between items-center">
+      <h3 class="text-base flex items-center gap-2" id="tituloSuspender">
+        <i class="bi bi-pause-circle"></i>
+        Suspender
+      </h3>
+      <button type="button" onclick="cerrarModalSuspender()" class="text-white hover:opacity-75 rounded" aria-label="Cerrar"><i class="bi bi-x-lg text-lg"></i></button>
+    </div>
+
+    <form onsubmit="guardarSuspension(event)" class="p-6 space-y-4 text-xs sm:text-sm" novalidate>
+      <div class="caja-suave p-3 rounded-lg">
+        <p class="texto-suave text-xs">Vas a suspender a:</p>
+        <p id="suspenderInfoUsuario" class="font-bold texto-tinta text-sm mt-0.5"></p>
+        <input type="hidden" id="suspenderDNI">
+      </div>
+
+      <fieldset class="space-y-2">
+        <legend class="etiqueta block mb-1">¿Por cuánto tiempo? *</legend>
+        <label class="opcion-suspension" for="suspenderModoDias">
+          <input type="radio" name="modoSuspension" id="suspenderModoDias" value="dias" checked>
+          <span><strong>Por unos días</strong><small>La suspensión se levanta sola al día siguiente de la fecha.</small></span>
+        </label>
+        <div id="suspenderFechas" class="pl-7 space-y-2">
+          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Días rápidos">
+            <button type="button" class="chip-dias" data-dias="1">1 día</button>
+            <button type="button" class="chip-dias" data-dias="3">3 días</button>
+            <button type="button" class="chip-dias" data-dias="7">1 semana</button>
+            <button type="button" class="chip-dias" data-dias="15">15 días</button>
+          </div>
+          <label for="suspenderHasta" class="etiqueta block">Hasta el día (inclusive)</label>
+          <input type="date" id="suspenderHasta" class="campo w-full p-2.5">
+        </div>
+        <label class="opcion-suspension" for="suspenderModoIndefinida">
+          <input type="radio" name="modoSuspension" id="suspenderModoIndefinida" value="indefinida">
+          <span><strong>Hasta que la levante</strong><small>Dura hasta que toques «Levantar la suspensión».</small></span>
+        </label>
+      </fieldset>
+
+      <div>
+        <label for="suspenderMotivo" class="etiqueta block mb-1">Motivo * <span class="font-normal texto-suave">(lo va a ver la persona al querer entrar)</span></label>
+        <div class="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Motivos rápidos">
+          <button type="button" class="chip-dias" data-motivo="Faltas sin aviso.">Faltas sin aviso</button>
+          <button type="button" class="chip-dias" data-motivo="Llegadas tarde reiteradas.">Llegadas tarde</button>
+          <button type="button" class="chip-dias" data-motivo="Un problema con un cliente durante una mudanza.">Problema con un cliente</button>
+          <button type="button" class="chip-dias" data-motivo="Tiene el carnet de conducir vencido.">Carnet vencido</button>
+        </div>
+        <textarea id="suspenderMotivo" rows="2" maxlength="150" class="campo w-full p-2.5"
+                  placeholder="Ej.: Faltas sin aviso."></textarea>
+      </div>
+
+      <div id="suspenderError" class="hidden aviso-error p-2.5 rounded-lg text-xs" role="alert"></div>
+
+      <div class="flex justify-end gap-3 pt-3 linea-t">
+        <button type="button" onclick="cerrarModalSuspender()" class="btn-secundario px-4 py-2 rounded-xl">Cancelar</button>
+        <button type="submit" class="btn-primary px-5 py-2 rounded-xl">Suspender</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <script>
 function validarPasswordSegura(p) {
@@ -520,6 +606,83 @@ async function abrirModalBaja(dni, ape, nom) {
   if (res.ok) { window.location.reload(); return; }
   const data = await res.json().catch(() => ({}));
   avisar('No se pudo dar de baja', data.error || 'Probá de nuevo en un momento.');
+}
+
+// ---- Suspender: por unos días (con fecha) o hasta que se levante a mano
+function diaISO(d) { d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+const hoyISO = () => diaISO(new Date());
+// «1 día» es solo hoy; «3 días», hoy y los dos siguientes
+function enDias(n) { const d = new Date(); d.setDate(d.getDate() + n - 1); return diaISO(d); }
+
+function abrirModalSuspender(dni, ape, nom, rol) {
+  document.getElementById('suspenderDNI').value = dni;
+  document.getElementById('suspenderInfoUsuario').textContent = `${ape}, ${nom} (${rol})`;
+  document.getElementById('suspenderModoDias').checked = true;
+  const hasta = document.getElementById('suspenderHasta');
+  hasta.min = hoyISO();
+  hasta.value = enDias(3);
+  document.getElementById('suspenderMotivo').value = '';
+  document.getElementById('suspenderError').classList.add('hidden');
+  modoSuspension();
+  document.getElementById('modalSuspender').classList.remove('hidden');
+  document.getElementById('suspenderMotivo').focus();
+}
+function cerrarModalSuspender() { document.getElementById('modalSuspender').classList.add('hidden'); }
+function modoSuspension() {
+  const conFecha = document.getElementById('suspenderModoDias').checked;
+  document.getElementById('suspenderFechas').classList.toggle('opacity-40', !conFecha);
+  document.getElementById('suspenderHasta').disabled = !conFecha;
+  document.querySelectorAll('#suspenderFechas [data-dias]').forEach((b) => { b.disabled = !conFecha; });
+}
+document.querySelectorAll('[name="modoSuspension"]').forEach((r) => r.addEventListener('change', modoSuspension));
+document.querySelectorAll('#suspenderFechas [data-dias]').forEach((b) => b.addEventListener('click', () => {
+  document.getElementById('suspenderHasta').value = enDias(Number(b.dataset.dias));
+}));
+document.querySelectorAll('#modalSuspender [data-motivo]').forEach((b) => b.addEventListener('click', () => {
+  const m = document.getElementById('suspenderMotivo');
+  m.value = b.dataset.motivo;
+  m.focus();
+}));
+
+async function guardarSuspension(e) {
+  e.preventDefault();
+  const errDiv = document.getElementById('suspenderError');
+  errDiv.classList.add('hidden');
+  const conFecha = document.getElementById('suspenderModoDias').checked;
+  const hasta = document.getElementById('suspenderHasta').value;
+  const motivo = document.getElementById('suspenderMotivo').value.trim();
+  const mostrar = (texto) => { errDiv.textContent = texto; errDiv.classList.remove('hidden'); };
+  if (conFecha && !hasta) return mostrar('Elegí hasta qué día dura la suspensión.');
+  if (conFecha && hasta < hoyISO()) return mostrar('La fecha de fin no puede ser de un día que ya pasó.');
+  if ((motivo.match(/[a-záéíóúüñ]/gi) || []).length < 5) return mostrar('Escribí el motivo con palabras (al menos 5 letras).');
+
+  const nombre = document.getElementById('suspenderInfoUsuario').textContent;
+  const [a, m, d] = hasta.split('-');
+  if (!(await confirmar({ titulo: `¿Suspender a ${nombre}?`, peligro: true, boton: 'Sí, suspender',
+                          mensaje: (conFecha ? `Hasta el ${d}/${m}/${a} inclusive.` : 'Hasta que levantes la suspensión.')
+                                   + ' Mientras tanto no puede entrar al sistema ni se le asignan mudanzas.' }))) return;
+  const formData = new FormData();
+  formData.append('modo', conFecha ? 'dias' : 'indefinida');
+  formData.append('hasta', conFecha ? hasta : '');
+  formData.append('motivo', motivo);
+  formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  const dni = document.getElementById('suspenderDNI').value;
+  const res = await fetch(`/usuarios/${dni}/suspender/`, { method: 'POST', body: formData });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) return mostrar(data.error || 'No se pudo suspender. Probá de nuevo en un momento.');
+  window.location.reload();
+}
+
+async function levantarSuspension(dni, ape, nom) {
+  if (!(await confirmar({ titulo: `¿Levantar la suspensión de ${ape}, ${nom}?`,
+                          mensaje: 'Vuelve a poder entrar al sistema y se le pueden asignar mudanzas.',
+                          boton: 'Sí, levantarla' }))) return;
+  const formData = new FormData();
+  formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  const res = await fetch(`/usuarios/${dni}/levantar-suspension/`, { method: 'POST', body: formData });
+  if (res.ok) { window.location.reload(); return; }
+  const data = await res.json().catch(() => ({}));
+  avisar('No se pudo levantar la suspensión', data.error || 'Probá de nuevo en un momento.');
 }
 
 async function reactivarUsuario(dni) {

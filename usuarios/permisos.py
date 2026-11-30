@@ -47,14 +47,33 @@ PERMISOS_INICIALES = {
 }
 
 
+def cartel_de_bloqueo(usuario):
+    """Por qué esta persona no puede entrar (dada de baja o suspendida), para el cartel del login; None si puede."""
+    if not usuario.Activo:
+        return {'tipo': 'baja', 'titulo': 'Tu cuenta está dada de baja',
+                'texto': 'No podés entrar al sistema. Si creés que es un error, hablá con el administrador.'}
+    if usuario.suspendido:
+        return {'tipo': 'suspension', 'titulo': 'Tu cuenta está suspendida',
+                'texto': f'No podés entrar al sistema {usuario.suspension_texto}. '
+                         'Si tenés dudas, hablá con el administrador.',
+                'motivo': usuario.MotivoSuspension or ''}
+    return None
+
+
 def get_usuario_actual(request):
     dni = request.session.get('usuario_dni')
     if not dni:
         return None
-    try:
-        return Usuario.objects.select_related('idRol').get(DNI=dni, Activo=True)
-    except Usuario.DoesNotExist:
+    usuario = Usuario.objects.select_related('idRol').filter(DNI=dni).first()
+    if usuario is None:
         return None
+    cartel = cartel_de_bloqueo(usuario)
+    if cartel:
+        # lo dieron de baja o lo suspendieron con la sesión abierta: se cierra y el login le muestra por qué
+        request.session.flush()
+        request.session['cartel_login'] = cartel
+        return None
+    return usuario
 
 
 def permisos_de(usuario):

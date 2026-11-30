@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}{% if propio %}Mis mudanzas realizadas{% else %}Mudanzas de {{ empleado.Nombre }} {{ empleado.Apellido }}{% endif %} · Mudanzas y Fletes Salta{% endblock %}
+
+{% block content %}
+{% include '_navegacion.html' %}
+
+<main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pb-6 space-y-5">
+  <a href="{% if propio %}{% url 'usuario_portal' %}{% else %}{% url 'admin_dashboard' %}{% endif %}" class="enlace-marca text-sm inline-flex items-center gap-1">
+    <i class="bi bi-arrow-left"></i>{% if propio %}Volver a mis mudanzas{% else %}Volver a Usuarios{% endif %}
+  </a>
+
+  <div class="encabezado-pagina">
+    {% if propio %}
+    {% include '_titulo_pagina.html' with icono='bi-clock-history' color='naranja' titulo='Mis mudanzas realizadas' bajada='Las mudanzas que ya terminaste, con tu parte en cada una.' %}
+    {% else %}
+    {% include '_titulo_pagina.html' with icono='bi-clock-history' color='naranja' titulo='Mudanzas realizadas' bajada=empleado.Apellido|add:', '|add:empleado.Nombre|add:' · '|add:empleado.idRol.nom_rol %}
+    {% endif %}
+  </div>
+
+  {# los tres números son también los filtros: se tocan y muestran esas mudanzas #}
+  <nav class="historial-periodos" aria-label="Qué mudanzas ver">
+    {% for clave, nombre, cantidad in periodos %}
+    <a href="?periodo={{ clave }}" class="historial-periodo{% if clave == periodo %} activo{% endif %}"{% if clave == periodo %} aria-current="page"{% endif %}>
+      <b>{{ cantidad }}</b>
+      <span>{{ nombre }}{% if clave == 'semana' %} <small>(desde el lunes {{ lunes|date:"d/m" }})</small>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </nav>
+
+  <div class="tarjeta overflow-hidden">
+    <div class="p-4 sm:p-5 linea-b flex flex-wrap justify-between items-center gap-2">
+      <h2 class="text-base font-bold">{% for clave, nombre, cantidad in periodos %}{% if clave == periodo %}{{ nombre }}{% endif %}{% endfor %}: {{ mudanzas|length }} mudanza{{ mudanzas|length|pluralize }}</h2>
+      {% if total_tiempo %}<span class="chip-marca text-xs px-2 py-1 rounded font-semibold" title="Lo que duraron (o, si solo cargó o descargó, su parte)"><i class="bi bi-stopwatch mr-1"></i>{{ total_tiempo }} de trabajo</span>{% endif %}
+    </div>
+    {% if mudanzas %}
+    <div class="overflow-x-auto">
+      <table class="tabla-marca w-full text-left border-collapse text-xs sm:text-sm" data-ordenable>
+        <thead>
+          <tr class="uppercase text-[11px] tracking-wider">
+            <th class="p-3 font-semibold">Fecha</th>
+            <th class="p-3 font-semibold">Pedido</th>
+            <th class="p-3 font-semibold">Cliente</th>
+            <th class="p-3 font-semibold">Desde → hasta</th>
+            <th class="p-3 font-semibold">Servicio</th>
+            <th class="p-3 font-semibold">{% if propio %}Tu parte{% else %}Su parte{% endif %}</th>
+            <th class="p-3 font-semibold text-right">Duración</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in mudanzas %}
+          <tr>
+            <td class="p-3 whitespace-nowrap" data-orden="{{ p.fecha_servicio|date:'Y-m-d' }}{{ p.hora_servicio|time:'H:i' }}"><b class="texto-tinta">{{ p.fecha_servicio|date:"d/m/Y" }}</b><span class="block texto-suave">{{ p.hora_servicio|time:"H:i" }} h</span></td>
+            <td class="p-3 font-mono font-bold">{% if not propio %}<a href="{% url 'pedidos_detalle' p.id_pedido %}" class="enlace-marca">N° {{ p.id_pedido }}</a>{% else %}N° {{ p.id_pedido }}{% endif %}</td>
+            <td class="p-3">{{ p.idUsuario.Apellido }}, {{ p.idUsuario.Nombre }}</td>
+            <td class="p-3 texto-suave historial-recorrido">{{ p.origen }} <span class="text-marca">→</span> {{ p.destino }}</td>
+            <td class="p-3">{{ p.servicio }}</td>
+            <td class="p-3"><span class="chip-marca text-xs px-2 py-0.5 rounded">{{ p.mi_parte|capfirst }}</span></td>
+            <td class="p-3 text-right whitespace-nowrap">{{ p.tiempo }}{% if not p.real %}<span class="block text-[10px] texto-suave">estimado</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    {% if periodo == 'semana' %}
+    {% include '_vacio.html' with icono='calendar-week' titulo='Esta semana todavía no hay mudanzas terminadas' texto='Cuando el chofer toque «Terminamos» y el administrador la finalice, aparece acá.' %}
+    {% elif periodo == 'mes' %}
+    {% include '_vacio.html' with icono='calendar-month' titulo='Este mes todavía no hay mudanzas terminadas' texto='Tocá «Todas» para ver las de antes.' %}
+    {% else %}
+    {% include '_vacio.html' with icono='clock-history' titulo='Todavía no hay mudanzas terminadas' texto='Las mudanzas finalizadas en las que participó aparecen acá.' %}
+    {% endif %}
+    {% endif %}
+  </div>
+</main>
+{% include '_pie.html' %}
+{% endblock %}

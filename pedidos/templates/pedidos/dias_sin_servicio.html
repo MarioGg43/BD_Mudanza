@@ -1,0 +1,79 @@
+{% extends 'vehiculos/base.html' %}
+{% block title %}Días sin servicio{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 980px;">
+    <div class="encabezado-pagina">
+        {% include '_titulo_pagina.html' with icono='bi-calendar-x' color='gris' titulo='Días sin servicio' bajada='Los días que la empresa no trabaja: un día libre, un feriado, las vacaciones. En el calendario del pedido salen en gris y no se pueden elegir.' %}
+    </div>
+
+    <div class="row g-4">
+        {# cerrar uno o varios días #}
+        <div class="col-lg-5">
+            <form method="post" class="card-panel bg-white p-4" novalidate
+                  data-confirmar="¿Cerrar esos días?" data-confirmar-detalle="Nadie va a poder pedir una mudanza para esos días hasta que los vuelvas a abrir." data-confirmar-boton="Sí, cerrarlos">
+                {% csrf_token %}
+                <h2 class="h6 fw-bold mb-3"><i class="bi bi-calendar-x me-1 text-marca"></i>Cerrar días</h2>
+                {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+                {% for campo in form %}
+                <div class="mb-3">
+                    <label for="{{ campo.id_for_label }}" class="form-label fw-semibold">{{ campo.label }}</label>
+                    {% if campo.name == 'motivo' %}
+                    <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="Motivos rápidos">
+                        {% for m in motivos %}<button type="button" class="chip-dias" data-motivo-cierre="{{ m }}">{{ m }}</button>{% endfor %}
+                    </div>
+                    {% endif %}
+                    {{ campo }}
+                    {% if campo.errors %}<div class="invalid-feedback d-block">{{ campo.errors.as_text }}</div>{% endif %}
+                </div>
+                {% endfor %}
+                <p class="small text-muted mb-3">Si esos días ya tienen mudanzas, primero hay que reprogramarlas o anularlas.</p>
+                <button class="btn btn-primary fw-bold w-100"><i class="bi bi-calendar-x me-1"></i>Cerrar esos días</button>
+            </form>
+        </div>
+
+        {# los que vienen #}
+        <div class="col-lg-7">
+            <div class="card-panel bg-white p-4">
+                <h2 class="h6 fw-bold mb-3"><i class="bi bi-calendar-week me-1 text-marca"></i>Próximos días sin servicio</h2>
+                {% for c in proximos %}
+                <div class="cierre{% if c.desde <= hoy %} cierre-hoy{% endif %}">
+                    <div class="cierre-fecha" aria-hidden="true">
+                        <b>{{ c.desde|date:"d" }}</b><span>{{ c.desde|date:"M"|lower }}</span>
+                    </div>
+                    <div class="cierre-texto">
+                        <b>{% if c.desde <= hoy %}Hoy{% if c.hasta > hoy %}, hasta el {{ c.hasta|date:"d/m" }}{% endif %}{% elif c.dias == 1 %}{{ c.desde|date:"l j \d\e F"|capfirst }}{% else %}Del {{ c.desde|date:"l j"|lower }} al {{ c.hasta|date:"l j \d\e F"|lower }}{% endif %}</b>
+                        <span>{{ c.motivo }}{% if c.dias > 1 %} · {{ c.dias }} días{% endif %}</span>
+                        <small>Lo cargó {{ c.usuario.Nombre }} {{ c.usuario.Apellido }} el {{ c.fecha_carga|date:"d/m/Y" }}</small>
+                    </div>
+                    <form method="post" action="{% url 'abrir_dias' c.pk %}" data-confirmar="¿Volver a abrir {{ c.periodo }}?" data-confirmar-detalle="Se van a poder pedir mudanzas esos días otra vez." data-confirmar-boton="Sí, abrirlos">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-calendar-check me-1"></i>Volver a abrir</button>
+                    </form>
+                </div>
+                {% empty %}
+                {% include '_vacio.html' with icono='calendar-check' titulo='La empresa trabaja todos los días' texto='Si algún día no se trabaja, cargalo acá y en el calendario del pedido va a salir en gris.' %}
+                {% endfor %}
+
+                {% if anteriores %}
+                <details class="mt-3">
+                    <summary class="small fw-semibold text-muted">Anteriores ({{ anteriores|length }})</summary>
+                    <ul class="list-unstyled small text-muted mt-2 mb-0">
+                        {% for c in anteriores %}<li>{{ c.periodo|capfirst }}/{{ c.desde|date:"Y" }} · {{ c.motivo }}</li>{% endfor %}
+                    </ul>
+                </details>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'pedidos/_fecha_hora.html' %}
+<script>
+// los motivos rápidos completan el campo
+document.querySelectorAll('[data-motivo-cierre]').forEach((b) => b.addEventListener('click', () => {
+  const campo = document.getElementById('id_motivo');
+  campo.value = b.dataset.motivoCierre;
+  campo.dispatchEvent(new Event('input', { bubbles: true }));
+  campo.focus();
+}));
+</script>
+{% endblock %}

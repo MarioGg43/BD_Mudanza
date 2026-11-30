@@ -112,7 +112,8 @@ class LoginTest(BaseHito2):
     def test_usuario_dado_de_baja_no_entra(self):
         Usuario.objects.filter(DNI=CHOFER).update(Activo=False)
         r = self.client.post('/login/', {'usuario': 'fernandezl', 'clave': 'Usuario123!'})
-        self.assertContains(r, 'dado de baja')
+        self.assertContains(r, 'Tu cuenta está dada de baja')         # un cartel que explica por qué
+        self.assertContains(r, 'id="cartelBloqueo"')
         self.assertNotIn('usuario_dni', self.client.session)
 
     def test_logout_cierra_la_sesion(self):

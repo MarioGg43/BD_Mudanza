@@ -27,7 +27,9 @@ def usuario_del_token(token):
         dni = signing.TimestampSigner(salt=_SAL).unsign(token, max_age=HORAS_TOKEN * 3600)
     except signing.BadSignature:  # también cuando venció (SignatureExpired)
         return None
-    return Usuario.objects.select_related('idRol').filter(DNI=dni, Activo=True).first()
+    usuario = Usuario.objects.select_related('idRol').filter(DNI=dni, Activo=True).first()
+    # si lo suspendieron con la sesión abierta, el token deja de servir (React vuelve al login)
+    return None if usuario is None or usuario.suspendido else usuario
 
 
 def datos_usuario(usuario):

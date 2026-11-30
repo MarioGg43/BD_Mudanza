@@ -101,9 +101,15 @@ def calcular(clave_periodo='30'):
     proximas = (Pedido.objects.filter(filtro_por_venir()).select_related('idUsuario', 'patente_vehiculo')
                 .prefetch_related('personal__idUsuario').order_by('fecha_servicio', 'hora_servicio')[:6])
 
+    from pedidos.reglas import proximos_cierres
+    cierres = proximos_cierres(14)  # los días que la empresa no trabaja en las próximas dos semanas
+    lunes = hoy - timedelta(days=hoy.weekday())
+    semana = Pedido.objects.filter(estado=Pedido.FINALIZADO, fecha_servicio__range=(lunes, hoy)).count()
+
     saludo = 'Buenos días' if ahora.hour < 12 else 'Buenas tardes' if ahora.hour < 20 else 'Buenas noches'
     return {
         'saludo': saludo, 'hoy': hoy, 'mudanzas_hoy': activos_hoy.count(), 'en_curso': en_curso,
+        'realizadas_semana': semana, 'lunes': lunes, 'cierres': cierres,
         'por_confirmar': por_confirmar, 'disponibles': disponibles, 'flota': Vehiculo.objects.count(),
         'mes': mes, 'cancelacion': cancelacion,
         'var_mudanzas': _variacion(mes['mudanzas'], anterior['mudanzas']),

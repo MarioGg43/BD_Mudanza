@@ -95,6 +95,14 @@ class Usuario(models.Model):
     FechaBaja = models.DateTimeField(blank=True, null=True, db_column='fec_baja_usuario',
                                      verbose_name='Fecha de baja')
 
+    # --- suspensión de un empleado (no es la baja): por unos días o hasta que el administrador la levante ---
+    SuspendidoDesde = models.DateTimeField(blank=True, null=True, db_column='fec_suspension_usuario',
+                                           verbose_name='Suspendido desde')
+    SuspendidoHasta = models.DateField(blank=True, null=True, db_column='fec_fin_suspension_usuario',
+                                       verbose_name='Suspendido hasta (vacío: hasta que se levante)')
+    MotivoSuspension = models.CharField(max_length=150, blank=True, null=True, db_column='motivo_suspension_usuario',
+                                        verbose_name='Motivo de la suspensión')
+
     class Meta:
         db_table = 'USUARIOS'
         verbose_name = 'Usuario'
@@ -124,6 +132,26 @@ class Usuario(models.Model):
     def registrar_acceso(self):
         self.FechaUltimoAcceso = timezone.now()
         self.save(update_fields=['FechaUltimoAcceso'])
+
+    def suspendido_el(self, dia=None):
+        """Si ese día (hoy, si no se dice) está suspendido. Una suspensión con fecha termina sola:
+        el día siguiente al «hasta» ya puede entrar y se lo puede asignar."""
+        if self.SuspendidoDesde is None:
+            return False
+        dia = dia or timezone.localdate()
+        return timezone.localtime(self.SuspendidoDesde).date() <= dia \
+            and (self.SuspendidoHasta is None or dia <= self.SuspendidoHasta)
+
+    @property
+    def suspendido(self):
+        return self.suspendido_el()
+
+    @property
+    def suspension_texto(self):
+        """«hasta el 05/12 inclusive» o «hasta que el administrador la levante»."""
+        if self.SuspendidoHasta:
+            return f'hasta el {self.SuspendidoHasta:%d/%m/%Y} inclusive'
+        return 'hasta que el administrador la levante'
 
 
 class Vehiculo(models.Model):
@@ -378,6 +406,10 @@ class PersonalPedido(models.Model):
     """Quién hace cada mudanza: un chofer y, si hacen falta, ayudantes de carga."""
     CHOFER, AYUDANTE = 'Chofer', 'Ayudante'
     FUNCIONES = [(CHOFER, 'Chofer'), (AYUDANTE, 'Ayudante de carga')]
+    # Qué parte de la mudanza hace: toda, o solo cargar en el origen, o solo descargar en el destino
+    # (por ejemplo, en una nacional los ayudantes de acá cargan y el viaje lo hace el chofer).
+    COMPLETA, CARGA, DESCARGA = 'Completa', 'Carga', 'Descarga'
+    TAREAS = [(COMPLETA, 'Mudanza completa'), (CARGA, 'Solo carga'), (DESCARGA, 'Solo descarga')]
 
     id_personal_pedido = models.AutoField(primary_key=True)
     idPedido = models.ForeignKey('Pedido', on_delete=models.CASCADE, db_column='id_pedido',
@@ -386,6 +418,8 @@ class PersonalPedido(models.Model):
                                   related_name='asignaciones', verbose_name='Empleado')
     Funcion = models.CharField(max_length=10, choices=FUNCIONES, db_column='funcion_personal',
                                verbose_name='Función')
+    Tarea = models.CharField(max_length=10, choices=TAREAS, default=COMPLETA, db_column='tarea_personal',
+                             verbose_name='Tarea')
 
     class Meta:
         db_table = 'PERSONAL_PEDIDO'
@@ -396,6 +430,12 @@ class PersonalPedido(models.Model):
 
     def __str__(self):
         return f'Pedido {self.idPedido_id} - {self.Funcion}: {self.idUsuario}'
+
+    @property
+    def rol_y_tarea(self):
+        """Para mostrar en el equipo: «chofer» o «ayudante de carga, solo carga»."""
+        texto = self.get_Funcion_display().lower()
+        return texto if self.Tarea == self.COMPLETA else f'{texto}, {self.get_Tarea_display().lower()}'
 
 
 class Reprogramacion(models.Model):
@@ -437,6 +477,39 @@ class Reprogramacion(models.Model):
         if self.motivo == 'Otro':
             return self.observacion or 'Otro'
         return f'{self.motivo} ({self.observacion})' if self.observacion else self.motivo
+
+
+class DiaSinServicio(models.Model):
+    """Días en que la empresa no trabaja (un día libre, un feriado, unas vacaciones): no se toman
+    mudanzas que empiecen esos días y en el calendario del pedido salen en gris. Va de una fecha a
+    otra; si es un solo día, «desde» y «hasta» son iguales."""
+    id_dia_sin_servicio = models.AutoField(primary_key=True)
+    desde = models.DateField(db_column='fecha_desde', verbose_name='Desde')
+    hasta = models.DateField(db_column='fecha_hasta', verbose_name='Hasta')
+    motivo = models.CharField(max_length=60, db_column='motivo_cierre', verbose_name='Motivo')
+    usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, db_column='id_usuario',
+                                related_name='dias_sin_servicio', verbose_name='Lo cargó')
+    fecha_carga = models.DateTimeField(auto_now_add=True, db_column='fecha_carga', verbose_name='Cargado el')
+
+    class Meta:
+        db_table = 'DIAS_SIN_SERVICIO'
+        ordering = ['desde']
+        verbose_name = 'Día sin servicio'
+        verbose_name_plural = 'Días sin servicio'
+
+    def __str__(self):
+        return f'{self.periodo} ({self.motivo})'
+
+    @property
+    def dias(self):
+        return (self.hasta - self.desde).days + 1
+
+    @property
+    def periodo(self):
+        """«el 24/12» o «del 24/12 al 26/12»."""
+        if self.desde == self.hasta:
+            return f'el {self.desde:%d/%m}'
+        return f'del {self.desde:%d/%m} al {self.hasta:%d/%m}'
 
 
 class Objeto(models.Model):

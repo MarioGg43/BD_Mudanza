@@ -12,6 +12,7 @@
         <div class="d-flex flex-wrap gap-2">
             <div class="tablero-mini"><b>{{ mudanzas_hoy }}</b><span>mudanza{{ mudanzas_hoy|pluralize }} hoy</span></div>
             <div class="tablero-mini"><b>{{ en_curso }}</b><span>en curso ahora</span></div>
+            <a class="tablero-mini tablero-mini-enlace" href="{% url 'pedidos_lista' %}?estado=Finalizado&amp;desde={{ lunes|date:'Y-m-d' }}&amp;hasta={{ hoy|date:'Y-m-d' }}" title="Ver las mudanzas finalizadas desde el lunes"><b>{{ realizadas_semana }}</b><span>realizada{{ realizadas_semana|pluralize }} esta semana <i class="bi bi-arrow-right-short"></i></span></a>
             <div class="tablero-mini"><b>{{ por_confirmar }}</b><span>por confirmar</span></div>
             <div class="tablero-mini"><b>{{ disponibles }}/{{ flota }}</b><span>vehículos disponibles</span></div>
         </div>
@@ -25,12 +26,22 @@
     </div>
 </section>
 
+{% if cierres %}
+<div class="aviso-cierre mb-4" role="status">
+    <i class="bi bi-calendar-x" aria-hidden="true"></i>
+    <div><b>Días sin servicio:</b>
+        {% for c in cierres %}{% if c.desde <= hoy and hoy <= c.hasta %}hoy la empresa no trabaja{% if c.hasta > hoy %} (hasta el {{ c.hasta|date:"d/m" }}){% endif %}{% else %}{{ c.periodo }}{% endif %} · {{ c.motivo }}{% if not forloop.last %}; {% endif %}{% endfor %}.
+        <a href="{% url 'dias_sin_servicio' %}" class="enlace-marca">Ver o cambiar</a></div>
+</div>
+{% endif %}
+
 {# ---------- accesos rápidos ---------- #}
 <nav class="tablero-accesos mb-4" aria-label="Accesos rápidos">
     {% if 'PED_CONSULTAR' in permisos %}<a href="{% url 'pedidos_lista' %}?estado=Pendiente"><span class="acceso-icono naranja"><i class="bi bi-clipboard-check"></i></span><span><b>Por confirmar</b><small>{{ por_confirmar }} pedido{{ por_confirmar|pluralize }}</small></span></a>{% endif %}
     {% if 'PED_CONSULTAR' in permisos %}<a href="{% url 'pedidos_lista' %}"><span class="acceso-icono violeta"><i class="bi bi-box-seam"></i></span><span><b>Pedidos</b><small>Todos</small></span></a>{% endif %}
     {% if 'VEH_GESTIONAR' in permisos %}<a href="{% url 'lista_vehiculos' %}"><span class="acceso-icono azul"><i class="bi bi-truck"></i></span><span><b>Vehículos</b><small>{{ disponibles }} disponible{{ disponibles|pluralize }}</small></span></a>{% endif %}
     {% if 'REP_CONSULTAR' in permisos or 'REP_FINANZAS' in permisos %}<a href="{% url 'reportes_indice' %}"><span class="acceso-icono verde"><i class="bi bi-bar-chart-line"></i></span><span><b>Reportes</b><small>Con PDF</small></span></a>{% endif %}
+    {% if 'PED_GESTIONAR' in permisos %}<a href="{% url 'dias_sin_servicio' %}"><span class="acceso-icono gris"><i class="bi bi-calendar-x"></i></span><span><b>Días sin servicio</b><small>{% if cierres %}{{ cierres|length }} próximo{{ cierres|length|pluralize }}{% else %}Día libre, feriados{% endif %}</small></span></a>{% endif %}
     <a href="{% url 'notificaciones_bandeja' %}"><span class="acceso-icono rosa"><i class="bi bi-bell"></i></span><span><b>Avisos</b><small>{{ notificaciones_sin_leer|default:0 }} sin leer</small></span></a>
     {% if 'USR_CONSULTAR' in permisos %}<a href="{% url 'admin_dashboard' %}"><span class="acceso-icono gris"><i class="bi bi-people"></i></span><span><b>Usuarios</b><small>Altas y bajas</small></span></a>{% endif %}
 </nav>

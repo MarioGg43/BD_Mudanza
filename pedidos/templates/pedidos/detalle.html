@@ -97,7 +97,7 @@
         </div>
         {% if chofer %}
         <p class="mb-1"><strong>Chofer:</strong> {{ chofer.Nombre }} {{ chofer.Apellido }}</p>
-        <p class="mb-0"><strong>Ayudantes:</strong> {% for a in ayudantes %}{{ a.Nombre }} {{ a.Apellido }}{% if not forloop.last %}, {% endif %}{% empty %}ninguno{% endfor %}</p>
+        <p class="mb-0"><strong>Ayudantes:</strong> {% for a in ayudantes %}{{ a.idUsuario.Nombre }} {{ a.idUsuario.Apellido }}{% if a.Tarea != 'Completa' %} <span class="badge text-bg-light border">{{ a.get_Tarea_display|lower }}</span>{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}ninguno{% endfor %}</p>
         {% else %}
         <p class="mb-0 {% if pedido.estado == 'Confirmado' %}text-danger fw-semibold{% else %}text-muted{% endif %}">Sin personal asignado.{% if pedido.estado == 'Pendiente' and se_puede_asignar %} Hace falta el chofer para confirmar.{% endif %}</p>
         {% endif %}

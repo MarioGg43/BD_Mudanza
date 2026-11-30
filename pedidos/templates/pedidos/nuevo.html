@@ -132,7 +132,7 @@
             <div id="camposInventario"></div>
             <div class="alert alert-danger py-2 d-none" id="errorInventario" role="alert"></div>
             <button type="button" class="btn btn-outline-success fw-semibold" id="agregarObjeto">
-                <i class="bi bi-plus-circle me-1"></i>Agregar objeto</button>
+                <i class="bi bi-plus-circle me-1"></i>Agregar objetos</button>
         </div>
 
         <div class="card-panel bg-white p-4 mb-4">
@@ -150,39 +150,33 @@
     </form>
 </div>
 
-{% comment %}Ventana para agregar o editar un objeto, en dos pasos: 1) qué es (se busca o se toca su tarjeta;
-lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. Guía a la persona mientras escribe.{% endcomment %}
+{% comment %}Ventana «¿Qué hay que llevar?»: todos los objetos de la lista como tarjetas con casilla. Se tildan
+varios de una vez y en cada tarjeta tildada se ajusta la cantidad y si es frágil. Lo que no está en la
+lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar» uno de la lista del pedido.{% endcomment %}
 <div class="modal fade ventana-objeto" id="modalObjeto" tabindex="-1" aria-labelledby="tituloModalObjeto" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
     <div class="modal-content">
       <div class="modal-header vo-cabeza">
         <div>
-          <h2 class="modal-title" id="tituloModalObjeto">Agregar objeto</h2>
-          <ol class="vo-pasos">
-            <li data-paso="1" class="activo"><span>1</span>Qué es</li>
-            <li data-paso="2"><span>2</span>Cuántos y cómo</li>
-          </ol>
+          <h2 class="modal-title" id="tituloModalObjeto">¿Qué hay que llevar?</h2>
+          <p class="vo-bajada" id="bajadaModalObjeto">Tocá todo lo que va en la mudanza y ajustá cuántos son.</p>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
-        {# lo que se fue agregando con «Agregar y cargar otro», sin cerrar la ventana #}
-        <div class="vo-agregados d-none" id="agregadosEnVentana" aria-live="polite"></div>
-
-        {# paso 1: qué es #}
+        {# la lista con casillas #}
         <section id="bloqueBuscar">
-          <label for="buscarObjeto" class="vo-pregunta">¿Qué hay que llevar?</label>
           <div class="vo-buscador">
             <i class="bi bi-search" aria-hidden="true"></i>
+            <label for="buscarObjeto" class="visually-hidden">Buscar un objeto</label>
             <input type="text" class="form-control" id="buscarObjeto" maxlength="50" autocomplete="off"
-                   placeholder="Buscalo: heladera, sillas, cajas…">
+                   placeholder="Buscalo y apretá Enter: heladera, sillas, cajas…">
           </div>
           <div class="vo-aviso" id="avisoBusqueda" aria-live="polite"></div>
-          <p class="vo-subtitulo" id="tituloSugerencias">O tocá uno de la lista</p>
-          <div class="vo-grilla" id="sugerencias"></div>
+          <div class="vo-grilla vo-grilla-casillas" id="sugerencias" role="group" aria-label="Objetos de la lista"></div>
         </section>
 
-        {# paso 2: cuántos y cómo #}
+        {# un solo objeto: «Otro», o «Editar» uno de la lista del pedido #}
         <section id="bloqueDetalles" class="d-none">
           <div class="vo-elegido">
             <div class="vo-elegido-icono" id="iconoElegido" aria-hidden="true"></div>
@@ -197,7 +191,6 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
                 <div class="mt-2" id="avisoOtro"></div>
               </div>
             </div>
-            <button type="button" class="vo-cambiar" id="cambiarObjeto"><i class="bi bi-arrow-left-right me-1"></i>Cambiar</button>
           </div>
 
           <div class="row g-3 mt-1">
@@ -234,13 +227,9 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
       </div>
       <div class="modal-footer vo-pie">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="cerrarObjeto">Cancelar</button>
-        <span class="vo-pista" id="pistaPaso1"><i class="bi bi-hand-index-thumb me-1"></i>Tocá un objeto para seguir</span>
-        <div class="vo-acciones d-none" id="accionesPaso2">
-          <button type="button" class="btn btn-outline-primary fw-semibold" id="guardarYOtro" disabled>
-            <i class="bi bi-plus-lg me-1"></i>Agregar y cargar otro
-          </button>
-          <button type="button" class="btn btn-success fw-bold" id="guardarObjeto" disabled>Agregar a la lista</button>
-        </div>
+        <button type="button" class="btn btn-outline-secondary d-none" id="volverALista"><i class="bi bi-arrow-left me-1"></i>Volver a la lista</button>
+        <span class="vo-resumen" id="resumenElegidos" aria-live="polite"></span>
+        <button type="button" class="btn btn-success fw-bold" id="guardarObjeto" disabled>Agregar a mi pedido</button>
       </div>
     </div>
   </div>
@@ -444,7 +433,7 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
       const acciones = document.createElement('div');
       acciones.className = 'd-flex gap-2';
       acciones.append(
-        boton('Editar', 'bi-pencil', 'btn-outline-secondary', () => abrir(k), 'Editar ' + etiqueta(it)),
+        boton('Editar', 'bi-pencil', 'btn-outline-secondary', () => abrirUno(k), 'Editar ' + etiqueta(it)),
         boton('Quitar', 'bi-trash', 'btn-outline-danger', () => { items.splice(k, 1); dibujar(); }, 'Quitar ' + etiqueta(it)));
       li.append(izquierda, acciones);
       listaObjetos.append(li);
@@ -458,7 +447,7 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
     if (items.length) errorInventario.classList.add('d-none');
   }
 
-  // ----- la ventana: paso 1, qué es; paso 2, cuántos y cómo
+  // ----- la ventana: la lista con casillas (vista «lista») o un solo objeto (vista «uno»: «Otro» o «Editar»)
   const modalEl = document.getElementById('modalObjeto');
   const buscar = document.getElementById('buscarObjeto');
   const cant = document.getElementById('cantObjeto');
@@ -467,64 +456,124 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
   const aviso = document.getElementById('avisoBusqueda');
   const sugerencias = document.getElementById('sugerencias');
   const guardar = document.getElementById('guardarObjeto');
-  const guardarYOtro = document.getElementById('guardarYOtro');
   const cerrar = document.getElementById('cerrarObjeto');
-  const cajaAgregados = document.getElementById('agregadosEnVentana');
+  const volver = document.getElementById('volverALista');
+  const resumenPie = document.getElementById('resumenElegidos');
   const bloqueOtro = document.getElementById('bloqueOtro');
   const queEs = document.getElementById('queEsOtro');
   const avisoOtro = document.getElementById('avisoOtro');
-  let agregadosAhora = []; // lo que se agregó con «Agregar y cargar otro» desde que se abrió la ventana
-  let editando = -1;    // posición del que se edita, o -1 si es nuevo
-  let seleccion = null; // { id, nombre, nuevo }
-  let candidato = null; // el que se elige con Enter en el buscador (el único que coincide)
-  let paso = 1;
+  let vista = 'lista';
+  let marcados = new Map(); // id del objeto de la lista → { cantidad, fragil, detalle } (en el orden en que se tildaron)
+  let otrosNuevos = [];     // lo cargado con «Otro» en esta ventana: va al pedido al tocar «Agregar»
+  let habia = 0;            // cuántos tenía tildados el pedido al abrir (para saber si es «agregar» o «guardar cambios»)
+  let editando = -1;        // vista «uno»: posición en el pedido del que se edita; -1 = un «Otro» nuevo
+  let desdeLaLista = false; // vista «uno»: si se llegó desde la lista (entonces «Volver a la lista»)
+  let seleccion = null;     // vista «uno»: { id, nombre, nuevo }
+  let candidato = null;     // el que se tilda con Enter en el buscador
   const conMayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);  // «piano» se guarda como «Piano»
   const esc = (t) => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+  const cantidadValida = (n) => Number.isInteger(n) && n >= 1 && n <= MAX_CANT;
 
-  function irAlPaso(n) {
-    paso = n;
-    document.getElementById('bloqueBuscar').classList.toggle('d-none', n !== 1);
-    document.getElementById('bloqueDetalles').classList.toggle('d-none', n !== 2);
-    document.getElementById('pistaPaso1').classList.toggle('d-none', n !== 1);
-    document.getElementById('accionesPaso2').classList.toggle('d-none', n !== 2);
-    modalEl.querySelectorAll('.vo-pasos li').forEach((li) => {
-      li.classList.toggle('activo', Number(li.dataset.paso) === n);
-      li.classList.toggle('hecho', Number(li.dataset.paso) < n);
+  // Igual que reglas._como_suena y reglas.parecido_del_catalogo: reconoce un objeto de la lista mal
+  // escrito («eladera» → Heladera, «meza» → Mesa), sin confundir palabras cortas («cama» no es «caja»)
+  function comoSuena(c) {
+    return c.replace(/ /g, '').replace(/h/g, '').replace(/v/g, 'b').replace(/z/g, 's')
+      .replace(/c([ei])/g, 's$1').replace(/qu/g, 'k').replace(/c/g, 'k').replace(/(.)\1+/g, '$1');
+  }
+  function distancia(a, b) {
+    const fila = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let anterior = fila[0];
+      fila[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const arriba = fila[j];
+        fila[j] = Math.min(fila[j] + 1, fila[j - 1] + 1, anterior + (a[i - 1] === b[j - 1] ? 0 : 1));
+        anterior = arriba;
+      }
+    }
+    return fila[b.length];
+  }
+  function parecido(texto) {
+    const escrito = comoSuena(clave(texto));
+    if (escrito.length < 3) return null;
+    let mejor = null;
+    lista.forEach((o) => {
+      const deLaLista = comoSuena(o.clave);
+      const tope = deLaLista.length < 5 ? 0 : deLaLista.length < 9 ? 1 : 2;
+      const d = distancia(escrito, deLaLista);
+      if (d <= tope && (!mejor || d < mejor.d)) mejor = { d, o };
     });
-    if (n === 2) {
+    return mejor ? mejor.o : null;
+  }
+
+  function ponerVista(v) {
+    vista = v;
+    document.getElementById('bloqueBuscar').classList.toggle('d-none', v !== 'lista');
+    document.getElementById('bloqueDetalles').classList.toggle('d-none', v !== 'uno');
+    volver.classList.toggle('d-none', !(v === 'uno' && desdeLaLista));
+    cerrar.classList.toggle('d-none', v === 'uno' && desdeLaLista);
+    resumenPie.classList.toggle('d-none', v !== 'lista');
+    const titulo = document.getElementById('tituloModalObjeto');
+    const bajada = document.getElementById('bajadaModalObjeto');
+    if (v === 'lista') {
+      titulo.textContent = '¿Qué hay que llevar?';
+      bajada.textContent = 'Tocá todo lo que va en la mudanza y ajustá cuántos son.';
+      buscando(false);
+    } else {
       const otro = seleccion.nuevo;
+      titulo.textContent = editando >= 0 ? 'Editar objeto' : 'Otro objeto';
+      bajada.textContent = otro ? 'Algo que no está en la lista: contá qué es.' : 'Cambiá la cantidad, si es frágil o el detalle.';
       document.getElementById('iconoElegido').innerHTML = dibujo(seleccion.nombre, otro, 36);
-      document.getElementById('etiquetaElegido').textContent = otro ? 'Otro (no está en la lista)' : 'Elegiste';
+      document.getElementById('etiquetaElegido').textContent = otro ? 'Otro (no está en la lista)' : 'Objeto';
       const nombre = document.getElementById('nombreElegido');
       nombre.textContent = otro ? '' : seleccion.nombre;
       nombre.classList.toggle('d-none', otro);
       bloqueOtro.classList.toggle('d-none', !otro);
+      revisar();
     }
-    revisar();
   }
 
-  function abrir(k) {
-    editando = k;
-    const it = k >= 0 ? items[k] : null;
-    document.getElementById('tituloModalObjeto').textContent = it ? 'Editar objeto' : 'Agregar objeto';
-    guardar.textContent = it ? 'Guardar cambios' : 'Agregar a la lista';
+  // «Agregar objetos»: la lista, con lo que ya tiene el pedido tildado
+  function abrirLista() {
+    marcados = new Map(items.filter((it) => !it.nuevo).map((it) => [it.id, { cantidad: it.cantidad, fragil: it.fragil, detalle: it.detalle }]));
+    habia = marcados.size;
+    otrosNuevos = [];
+    desdeLaLista = false;
     buscar.value = '';
-    queEs.value = it && it.nuevo ? it.nombre : '';
-    seleccion = it ? { id: it.id, nombre: it.nombre, nuevo: it.nuevo } : null;
-    cant.value = it ? it.cantidad : 1;
-    fragil.checked = it ? it.fragil : false;
-    detalle.value = it ? it.detalle : '';
-    agregadosAhora = [];
-    mostrarAgregados();
-    guardarYOtro.classList.toggle('d-none', Boolean(it)); // al editar uno no hace falta
-    buscando(true);
-    irAlPaso(it ? 2 : 1);
+    ponerVista('lista');
+    sugerencias.classList.add('vo-animar');
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
   }
+  // «Editar» uno del pedido
+  function abrirUno(k) {
+    const it = items[k];
+    editando = k;
+    desdeLaLista = false;
+    seleccion = { id: it.id, nombre: it.nombre, nuevo: it.nuevo };
+    queEs.value = it.nuevo ? it.nombre : '';
+    cant.value = it.cantidad;
+    fragil.checked = it.fragil;
+    detalle.value = it.detalle;
+    ponerVista('uno');
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  // «Otro» desde la lista: lo que se buscó y no estaba pasa a «¿qué es?»
+  function abrirOtro(texto) {
+    editando = -1;
+    desdeLaLista = true;
+    seleccion = { id: OTRO.id, nombre: conMayuscula(texto || ''), nuevo: true };
+    queEs.value = seleccion.nombre;
+    cant.value = 1;
+    fragil.checked = false;
+    detalle.value = '';
+    ponerVista('uno');
+    queEs.focus();
+  }
   modalEl.addEventListener('shown.bs.modal', () => enfocar());
-  document.getElementById('agregarObjeto').addEventListener('click', () => abrir(-1));
+  document.getElementById('agregarObjeto').addEventListener('click', abrirLista);
+  volver.addEventListener('click', () => { ponerVista('lista'); buscar.focus(); });
   function enfocar() {
-    if (paso === 1) buscar.focus();
+    if (vista === 'lista') buscar.focus();
     else if (seleccion && seleccion.nuevo && !queEs.value) queEs.focus();
     else { cant.focus(); cant.select(); }
   }
@@ -534,83 +583,163 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
     aviso.innerHTML = html;
   }
 
-  function elegir(o) {
-    seleccion = { id: o.id, nombre: o.nombre, nuevo: false };
-    queEs.value = '';
-    irAlPaso(2);
-    enfocar();
-  }
-  // «Otro»: lo que se buscó y no estaba pasa a «¿qué es?»
-  function elegirOtro(texto) {
-    seleccion = { id: OTRO.id, nombre: conMayuscula(texto || ''), nuevo: true };
-    queEs.value = seleccion.nombre;
-    irAlPaso(2);
-    queEs.focus();
+  // ---- la lista con casillas
+  function tildar(o) {
+    if (marcados.has(o.id)) marcados.delete(o.id);
+    else marcados.set(o.id, { cantidad: 1, fragil: false, detalle: '' });
+    buscando(false);
+    const t = sugerencias.querySelector(`[data-objeto="${o.id}"] .vo-tildar`);
+    if (t && document.activeElement !== buscar) t.focus();
   }
 
-  function tarjeta(nombre, icono, alClic, clase) {
+  // la cantidad con «−» y «+», y «frágil», dentro de la tarjeta tildada
+  function ajustes(estado, nombre) {
+    const caja = document.createElement('div');
+    caja.className = 'vo-ajustes';
+    const cantidad = document.createElement('div');
+    cantidad.className = 'vo-mini-cantidad';
+    const numero = document.createElement('input');
+    Object.assign(numero, { type: 'number', min: 1, max: MAX_CANT, value: estado.cantidad, inputMode: 'numeric' });
+    numero.setAttribute('aria-label', 'Cantidad de ' + nombre);
+    const poner = (n) => {
+      estado.cantidad = n;
+      caja.closest('.vo-tarjeta').classList.toggle('vo-mal', !cantidadValida(n));
+      pie();
+    };
+    numero.addEventListener('input', () => poner(Number(numero.value)));
+    const paso = (signo, texto, icono) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<i class="bi ${icono}"></i>`;
+      b.setAttribute('aria-label', texto + ' ' + nombre);
+      b.addEventListener('click', () => {
+        const n = Math.min(MAX_CANT, Math.max(1, (parseInt(numero.value, 10) || 0) + signo));
+        numero.value = n;
+        poner(n);
+      });
+      return b;
+    };
+    cantidad.append(paso(-1, 'Uno menos de', 'bi-dash-lg'), numero, paso(1, 'Uno más de', 'bi-plus-lg'));
+    const fragilBtn = document.createElement('button');
+    fragilBtn.type = 'button';
+    fragilBtn.className = 'vo-mini-fragil';
+    fragilBtn.setAttribute('aria-pressed', String(estado.fragil));
+    fragilBtn.setAttribute('aria-label', nombre + ': es frágil');
+    fragilBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 3h9l-.6 5.2a3.9 3.9 0 0 1-7.8 0z"/><path d="M12 12.1V20M8.5 20.5h7"/></svg>Frágil';
+    fragilBtn.addEventListener('click', () => {
+      estado.fragil = !estado.fragil;
+      fragilBtn.setAttribute('aria-pressed', String(estado.fragil));
+    });
+    caja.append(cantidad, fragilBtn);
+    return caja;
+  }
+
+  function tarjeta({ nombre, icono, estado, alTocar, clase, id, etiquetaOtro }) {
+    const t = document.createElement('div');
+    t.className = 'vo-tarjeta vo-casilla' + (estado ? ' elegida' : '') + (clase ? ' ' + clase : '')
+      + (estado && !cantidadValida(estado.cantidad) ? ' vo-mal' : '');
+    if (id) t.dataset.objeto = id;
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'vo-tarjeta' + (clase ? ' ' + clase : '');
-    const dib = document.createElement('span');
-    dib.className = 'vo-icono';
-    dib.innerHTML = icono;
+    b.className = 'vo-tildar';
+    if (estado !== undefined) b.setAttribute('aria-pressed', String(Boolean(estado)));
+    b.innerHTML = (estado !== undefined ? '<span class="vo-marca" aria-hidden="true"><i class="bi bi-check-lg"></i></span>' : '')
+      + `<span class="vo-icono">${icono}</span>`;
     const texto = document.createElement('span');
+    texto.className = 'vo-nombre';
     texto.textContent = nombre;
-    b.append(dib, texto);
-    b.addEventListener('click', alClic);
-    return b;
+    if (etiquetaOtro) texto.insertAdjacentHTML('afterbegin', '<small>Otro</small>');
+    b.append(texto);
+    b.addEventListener('click', alTocar);
+    t.append(b);
+    if (estado) t.append(ajustes(estado, nombre));
+    return t;
   }
 
-  // Cada vez que cambia lo buscado: las tarjetas que coinciden y un aviso de qué va a pasar
+  // Cada vez que cambia lo buscado o lo tildado: las tarjetas que coinciden y un aviso de qué pasa con Enter
   function buscando(animar) {
     const escrito = buscar.value.trim();
     const q = clave(escrito);
     const exacto = q ? lista.find((o) => o.clave === q) : null;
-    const parecidos = !q ? lista : lista.filter((o) => o !== exacto && o.clave.includes(q))
-      .sort((a, b) => b.clave.startsWith(q) - a.clave.startsWith(q));
-    const encontrados = (exacto ? [exacto] : []).concat(parecidos);
-    candidato = exacto || (q && parecidos.length === 1 ? parecidos[0] : null);
-    if (exacto) {
-      ponerAviso('ok', exacto.nombre === escrito
-        ? '<i class="bi bi-check-circle-fill me-1"></i>«' + esc(exacto.nombre) + '» está en la lista: tocalo o apretá Enter.'
-        : '<i class="bi bi-info-circle-fill me-1"></i>«' + esc(escrito) + '» está en la lista como <b>«' + esc(exacto.nombre)
-          + '»</b>: tocalo o apretá Enter.');
-    } else if (q && !parecidos.length) {
+    let encontrados = !q ? lista : lista.filter((o) => o.clave.includes(q))
+      .sort((a, b) => (b === exacto) - (a === exacto) || b.clave.startsWith(q) - a.clave.startsWith(q));
+    const quisoDecir = q && !encontrados.length ? parecido(escrito) : null;
+    if (quisoDecir) encontrados = [quisoDecir];
+    candidato = exacto || quisoDecir || (q && encontrados.length === 1 ? encontrados[0] : null);
+    const ya = candidato && marcados.has(candidato.id);
+    if (quisoDecir) {
+      ponerAviso('aviso', '<i class="bi bi-lightbulb-fill me-1"></i>¿Quisiste decir <b>«' + esc(quisoDecir.nombre) + '»</b>? '
+        + (ya ? 'Su tarjeta ya está tildada.' : 'Apretá Enter o tocá su tarjeta.') + ' Si es otra cosa, tocá «Otro».');
+    } else if (candidato) {
+      ponerAviso('ok', '<i class="bi bi-check-circle-fill me-1"></i>' + (exacto && exacto.nombre.toLowerCase() !== escrito.toLowerCase()
+        ? '«' + esc(escrito) + '» está en la lista como <b>«' + esc(candidato.nombre) + '»</b>. '
+        : '<b>«' + esc(candidato.nombre) + '»</b>: ')
+        + (ya ? 'su tarjeta ya está tildada; ajustá ahí la cantidad.' : 'apretá Enter o tocá su tarjeta.'));
+    } else if (q && !encontrados.length) {
       ponerAviso('aviso', '<i class="bi bi-exclamation-triangle-fill me-1"></i>«' + esc(escrito) + '» no está en la lista. '
         + 'Revisá cómo lo escribiste o, si es otra cosa, tocá <b>«Otro»</b> y contá qué es.');
     } else {
       ponerAviso('', '');
     }
-    document.getElementById('tituloSugerencias').textContent = !q ? 'O tocá uno de la lista'
-      : encontrados.length ? 'En la lista' : 'Si no está en la lista';
-    sugerencias.replaceChildren(...encontrados.map((o) => tarjeta(o.nombre, dibujo(o.nombre, false, 28), () => elegir(o),
-      o === candidato ? 'vo-sugerida' : '')));
-    sugerencias.append(tarjeta('Otro (no está en la lista)', dibujo('', true, 28), () => elegirOtro(exacto ? '' : escrito), 'vo-otro'));
-    // al abrir la ventana las tarjetas entran de a una; mientras se escribe, no
+    const tarjetas = encontrados.map((o) => tarjeta({ nombre: o.nombre, icono: dibujo(o.nombre, false, 28), id: o.id,
+      estado: marcados.get(o.id) || null, alTocar: () => tildar(o), clase: o === candidato && !ya ? 'vo-sugerida' : '' }));
+    // lo cargado con «Otro» en esta ventana, tildado (destildarlo lo saca)
+    const otros = q ? [] : otrosNuevos.map((it, k) => tarjeta({ nombre: it.nombre, icono: dibujo(it.nombre, true, 28),
+      estado: it, etiquetaOtro: true, alTocar: () => { otrosNuevos.splice(k, 1); buscando(false); } }));
+    sugerencias.replaceChildren(...otros, ...tarjetas,
+      tarjeta({ nombre: 'Otro (no está en la lista)', icono: dibujo('', true, 28), clase: 'vo-otro',
+                alTocar: () => abrirOtro(exacto || quisoDecir ? '' : escrito) }));
+    // al abrir la ventana las tarjetas entran de a una; mientras se escribe o se tilda, no
     sugerencias.classList.toggle('vo-animar', Boolean(animar));
+    pie();
   }
   buscar.addEventListener('input', () => buscando(false));
-  document.getElementById('cambiarObjeto').addEventListener('click', () => {
-    seleccion = null;
-    queEs.value = '';
-    buscar.value = '';
-    buscando(false);
-    irAlPaso(1);
-    buscar.focus();
-  });
+
+  // Abajo: cuántos van y el botón para pasarlos al pedido
+  function pie() {
+    if (vista !== 'lista') return;
+    const elegidos = [...marcados.values(), ...otrosNuevos];
+    const unidades = elegidos.reduce((t, e) => t + (cantidadValida(e.cantidad) ? e.cantidad : 0), 0);
+    const malos = elegidos.filter((e) => !cantidadValida(e.cantidad)).length;
+    resumenPie.innerHTML = malos ? '<span class="text-danger fw-semibold"><i class="bi bi-x-circle-fill me-1"></i>Revisá la cantidad: va de 1 a ' + MAX_CANT + '</span>'
+      : elegidos.length ? `<i class="bi bi-check2-circle me-1"></i><b>${elegidos.length}</b> objeto${elegidos.length === 1 ? '' : 's'} · ${unidades} en total`
+        : '<i class="bi bi-hand-index-thumb me-1"></i>Tocá lo que hay que llevar';
+    guardar.disabled = Boolean(malos) || (!elegidos.length && !habia);
+    guardar.textContent = habia ? 'Guardar cambios' : elegidos.length ? `Agregar ${elegidos.length} a mi pedido` : 'Agregar a mi pedido';
+  }
+
+  // Pasa lo tildado al pedido: los que ya estaban quedan en su lugar (con la cantidad nueva), los
+  // destildados salen y los nuevos van al final, en el orden en que se tildaron
+  function guardarLista() {
+    const nuevos = [];
+    const ya = new Set();
+    items.forEach((it) => {
+      if (it.nuevo) { nuevos.push(it); return; }
+      const m = marcados.get(it.id);
+      if (m) { nuevos.push({ ...it, cantidad: m.cantidad, fragil: m.fragil }); ya.add(it.id); }
+    });
+    marcados.forEach((m, id) => {
+      if (ya.has(id)) return;
+      const o = lista.find((x) => x.id === id);
+      nuevos.push({ id, nombre: o.nombre, nuevo: false, cantidad: m.cantidad, fragil: m.fragil, detalle: m.detalle || '' });
+    });
+    items = nuevos.concat(otrosNuevos);
+    dibujar();
+    bootstrap.Modal.getInstance(modalEl).hide();
+  }
+
+  // ---- un solo objeto («Otro» o «Editar»)
   queEs.addEventListener('input', () => {
     if (seleccion && seleccion.nuevo) seleccion.nombre = conMayuscula(queEs.value.trim());
     revisar();
   });
-  // cantidad con «−» y «+», entre 1 y el máximo
   modalEl.querySelectorAll('[data-paso-cantidad]').forEach((b) => b.addEventListener('click', () => {
     const n = (parseInt(cant.value, 10) || 0) + Number(b.dataset.pasoCantidad);
     cant.value = Math.min(MAX_CANT, Math.max(1, n));
     cant.dispatchEvent(new Event('input', { bubbles: true }));
   }));
 
-  // Los controles antes de agregar: verde si está bien, rojo si hay que corregir algo, gris si falta
+  // Los controles antes de guardar: verde si está bien, rojo si hay que corregir algo, gris si falta
   function marcar(regla, estado, texto) {
     const li = document.querySelector('#chequeos [data-regla="' + regla + '"]');
     const icono = { ok: 'bi-check-circle-fill text-success', mal: 'bi-x-circle-fill text-danger', falta: 'bi-circle text-muted' }[estado];
@@ -620,111 +749,127 @@ lo que no está va como «Otro»); 2) cuántos, si es frágil y algún detalle. 
     return estado === 'ok';
   }
 
+  // El botón para usar el de la lista en vez de «Otro»: si se vino de la lista, lo tilda ahí
+  function botonUsar(o) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-sm btn-outline-success';
+    b.textContent = (desdeLaLista ? 'Tildar «' : 'Cambiar por «') + o.nombre + '»';
+    b.addEventListener('click', () => {
+      if (desdeLaLista) {
+        if (!marcados.has(o.id)) marcados.set(o.id, { cantidad: cantidadValida(Number(cant.value)) ? Number(cant.value) : 1, fragil: fragil.checked, detalle: detalle.value.trim() });
+        buscar.value = '';
+        ponerVista('lista');
+        ponerAviso('ok', '<i class="bi bi-check-circle-fill me-1"></i>Tildamos <b>«' + esc(o.nombre) + '»</b> de la lista.');
+        buscar.focus();
+      } else {
+        seleccion = { id: o.id, nombre: o.nombre, nuevo: false };
+        queEs.value = '';
+        ponerVista('uno');
+      }
+    });
+    return b;
+  }
+
   function revisar() {
     let ok;
     avisoOtro.replaceChildren();
-    if (!seleccion) {
-      ok = marcar('objeto', 'falta', 'Elegí qué hay que llevar de la lista (o «Otro»)');
-    } else if (!seleccion.nuevo) {
-      ok = marcar('objeto', 'ok', 'Elegiste «' + seleccion.nombre + '» de la lista');
+    if (!seleccion.nuevo) {
+      ok = marcar('objeto', 'ok', '«' + seleccion.nombre + '» es de la lista');
     } else {
-      // «Otro» no se usa para algo que ya está en la lista (la misma regla que en el servidor)
+      // «Otro» no se usa para algo que ya está en la lista, ni mal escrito (la misma regla que en el servidor)
+      const escrito = queEs.value.trim() || seleccion.nombre;
       const enLista = lista.find((o) => o.clave === clave(seleccion.nombre));
+      const quisoDecir = enLista ? null : parecido(seleccion.nombre);
       if (clave(seleccion.nombre).length < 2) {
         ok = marcar('objeto', 'falta', 'Elegiste «Otro»: contá qué es');
       } else if (enLista) {
-        const escrito = queEs.value.trim() || seleccion.nombre;
         ok = marcar('objeto', 'mal', escrito.toLowerCase() === enLista.nombre.toLowerCase()
           ? '«' + enLista.nombre + '» ya está en la lista: elegilo de ahí, no hace falta «Otro».'
           : '«' + escrito + '» ya está en la lista como «' + enLista.nombre + '»: elegilo de ahí.');
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn btn-sm btn-outline-success';
-        b.textContent = 'Elegir «' + enLista.nombre + '»';
-        b.addEventListener('click', () => elegir(enLista));
-        avisoOtro.append(b);
+        avisoOtro.append(botonUsar(enLista));
+      } else if (quisoDecir) {
+        ok = marcar('objeto', 'mal', '«' + escrito + '» se parece a «' + quisoDecir.nombre + '», que ya está en la lista. '
+          + 'Si es eso, elegilo de ahí; si es otra cosa, escribilo de otra forma.');
+        avisoOtro.append(botonUsar(quisoDecir));
       } else {
         ok = marcar('objeto', 'ok', 'Otro: «' + seleccion.nombre + '»');
       }
-    }
-    if (seleccion) {
-      const k = items.findIndex((i, n) => n !== editando && (seleccion.nuevo
-        ? i.nuevo && clave(i.nombre) === clave(seleccion.nombre) : !i.nuevo && i.id === seleccion.id));
-      if (k >= 0) {
-        marcar('repetido', 'mal', 'Ya agregaste ' + items[k].cantidad + ' × ' + etiqueta(items[k])
-                                  + ': no hace falta agregarlo de nuevo.');
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn btn-sm btn-outline-danger d-block mt-2 fw-normal';
-        b.innerHTML = '<i class="bi bi-pencil me-1"></i>';
-        b.append('Cambiar la cantidad de ' + etiqueta(items[k]));
-        b.addEventListener('click', () => abrir(k));
-        document.querySelector('#chequeos [data-regla="repetido"]').append(b);
-        ok = false;
-      } else {
-        ok = marcar('repetido', 'ok', 'No está repetido en tu pedido') && ok;
+      // en rojo si es algo de la lista (validar.js lo pinta de verde porque el texto en sí está bien escrito)
+      if (enLista || quisoDecir) {
+        queEs.classList.add('v-mal');
+        queEs.classList.remove('v-bien');
+        queEs.setAttribute('aria-invalid', 'true');
+        queEs.dataset.deLaLista = '1';
+      } else if (queEs.dataset.deLaLista) {  // solo saca el rojo que puso esta regla
+        delete queEs.dataset.deLaLista;
+        queEs.classList.remove('v-mal');
+        queEs.removeAttribute('aria-invalid');
       }
-    } else {
-      marcar('repetido', 'falta', 'Que no esté repetido en tu pedido');
+    }
+    // repetido: con lo que ya tiene el pedido y, si se vino de la lista, con lo tildado ahí
+    const mismo = (i) => (seleccion.nuevo ? i.nuevo && clave(i.nombre) === clave(seleccion.nombre) : !i.nuevo && i.id === seleccion.id);
+    const k = items.findIndex((i, n) => n !== editando && mismo(i));
+    const enVentana = desdeLaLista && (seleccion.nuevo ? otrosNuevos.find(mismo) : marcados.has(seleccion.id));
+    if (k >= 0 && !desdeLaLista) {
+      marcar('repetido', 'mal', 'Ya agregaste ' + items[k].cantidad + ' × ' + etiqueta(items[k])
+                                + ': no hace falta agregarlo de nuevo.');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-sm btn-outline-danger d-block mt-2 fw-normal';
+      b.innerHTML = '<i class="bi bi-pencil me-1"></i>';
+      b.append('Cambiar la cantidad de ' + etiqueta(items[k]));
+      b.addEventListener('click', () => abrirUno(k));
+      document.querySelector('#chequeos [data-regla="repetido"]').append(b);
       ok = false;
+    } else if ((k >= 0 && seleccion.nuevo) || enVentana) {
+      ok = marcar('repetido', 'mal', 'Ya lo agregaste: no hace falta agregarlo de nuevo.') && false;
+    } else {
+      ok = marcar('repetido', 'ok', 'No está repetido en tu pedido') && ok;
     }
     const n = Number(cant.value);
-    ok = (Number.isInteger(n) && n >= 1 && n <= MAX_CANT
+    ok = (cantidadValida(n)
       ? marcar('cantidad', 'ok', 'Cantidad: ' + n)
       : marcar('cantidad', 'mal', 'La cantidad tiene que ser un número entero de 1 a ' + MAX_CANT)) && ok;
     guardar.disabled = !ok;
-    guardarYOtro.disabled = !ok;
+    guardar.textContent = editando >= 0 ? 'Guardar cambios' : seleccion.nuevo && seleccion.nombre ? 'Agregar «' + seleccion.nombre + '»' : 'Agregar';
     return ok;
   }
-  cant.addEventListener('input', revisar);
+  cant.addEventListener('input', () => { if (vista === 'uno') revisar(); });
 
-  function objetoDeLaVentana() {
-    return { id: seleccion.id, nombre: seleccion.nombre, nuevo: seleccion.nuevo, cantidad: Number(cant.value),
-             fragil: fragil.checked, detalle: detalle.value.trim() };
-  }
-  guardar.addEventListener('click', () => {
+  function guardarUno() {
     if (!revisar()) return;
-    const it = objetoDeLaVentana();
-    if (editando >= 0) items[editando] = it; else items.push(it);
-    dibujar();
-    bootstrap.Modal.getInstance(modalEl).hide();
-  });
+    const it = { id: seleccion.id, nombre: seleccion.nombre, nuevo: seleccion.nuevo, cantidad: Number(cant.value),
+                 fragil: fragil.checked, detalle: detalle.value.trim() };
+    if (editando >= 0) {
+      items[editando] = it;
+      dibujar();
+      bootstrap.Modal.getInstance(modalEl).hide();
+    } else {
+      otrosNuevos.push(it);  // queda tildado en la lista; va al pedido con «Agregar»
+      buscar.value = '';
+      ponerVista('lista');
+      ponerAviso('ok', '<i class="bi bi-check-circle-fill me-1"></i>Agregaste <b>«' + esc(it.nombre) + '»</b>. Seguí tildando o tocá «Agregar».');
+      buscar.focus();
+    }
+  }
+  guardar.addEventListener('click', () => (vista === 'lista' ? guardarLista() : guardarUno()));
 
-  // «Agregar y cargar otro»: lo suma a la lista y vuelve al paso 1, limpio, para el siguiente
-  function mostrarAgregados() {
-    cajaAgregados.classList.toggle('d-none', !agregadosAhora.length);
-    cerrar.textContent = agregadosAhora.length ? 'Listo' : 'Cancelar';
-    if (!agregadosAhora.length) return;
-    cajaAgregados.innerHTML = '<i class="bi bi-check-circle-fill"></i>';
-    const texto = document.createElement('span');
-    texto.textContent = 'Agregaste ' + agregadosAhora.map((it) => it.cantidad + ' × ' + etiqueta(it)).join(', ')
-                        + '. Elegí el siguiente o tocá «Listo».';
-    cajaAgregados.append(texto);
-  }
-  guardarYOtro.addEventListener('click', () => {
-    if (!revisar()) return;
-    const it = objetoDeLaVentana();
-    items.push(it);
-    dibujar();
-    agregadosAhora.push(it);
-    mostrarAgregados();
-    seleccion = null;
-    buscar.value = '';
-    queEs.value = '';
-    cant.value = 1;
-    fragil.checked = false;
-    detalle.value = '';
-    buscando(true);
-    irAlPaso(1);
-    buscar.focus();
-  });
-  // Enter: en el paso 1 elige el que coincide (o pasa a «Otro» si no hay ninguno); en el paso 2, agrega
+  // Enter: en la lista tilda el que coincide (y deja el buscador listo para el siguiente); con un solo objeto, guarda
   modalEl.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault();   // y no manda el formulario de afuera
-    if (paso === 1) {
-      if (candidato) elegir(candidato);
-      else if (buscar.value.trim() && !sugerencias.querySelector('.vo-tarjeta:not(.vo-otro)')) elegirOtro(buscar.value.trim());
+    if (vista === 'lista') {
+      if (e.target !== buscar) return;
+      if (candidato && !marcados.has(candidato.id)) {
+        const elegido = candidato;
+        marcados.set(elegido.id, { cantidad: 1, fragil: false, detalle: '' });
+        buscar.value = '';
+        buscando(false);
+        ponerAviso('ok', '<i class="bi bi-check-circle-fill me-1"></i>Tildaste <b>«' + esc(elegido.nombre) + '»</b>. Buscá el siguiente o ajustá la cantidad en su tarjeta.');
+      } else if (buscar.value.trim() && !candidato && !sugerencias.querySelector('.vo-tarjeta:not(.vo-otro)')) {
+        abrirOtro(buscar.value.trim());
+      }
     } else if (!guardar.disabled) {
       guardar.click();
     }

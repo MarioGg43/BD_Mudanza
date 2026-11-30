@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 
@@ -7,8 +8,8 @@ from django.utils import timezone
 
 from django.db.models import Case, IntegerField, Q, Value, When
 
-from usuarios.models import (Material, Objeto, Pedido, RecursoAsignado, Reprogramacion, Rol, Servicio, Usuario,
-                             Vehiculo)
+from usuarios.models import (Material, Objeto, Pedido, PersonalPedido, RecursoAsignado, Reprogramacion, Rol,
+                             Servicio, Usuario, Vehiculo)
 from usuarios import validaciones
 from usuarios.utils import hash_password, nombre_usuario_libre, validate_strong_password
 from . import provincias, reglas
@@ -73,10 +74,43 @@ def preparar_fecha_y_hora(form):
     lista de horas conserva la hora que ya tenía el pedido. Las horas que ya pasaron, si el día
     es hoy, las apaga fecha_hora.js; el servidor igual lo vuelve a revisar."""
     hoy = timezone.localdate()
-    form.fields['fecha_servicio'].widget.attrs.update(
-        {'data-min': hoy.isoformat(), 'data-max': (hoy + timedelta(days=reglas.MAX_DIAS_ADELANTO)).isoformat()})
+    hasta = hoy + timedelta(days=reglas.MAX_DIAS_ADELANTO)
+    form.fields['fecha_servicio'].widget.attrs.update({'data-min': hoy.isoformat(), 'data-max': hasta.isoformat()})
+    marcar_dias_cerrados(form.fields['fecha_servicio'])
     actual = form.data.get(form.add_prefix('hora_servicio')) if form.is_bound else form.initial.get('hora_servicio')
     form.fields['hora_servicio'].widget.choices = opciones_de_hora(_hhmm(actual))
+
+
+def marcar_dias_cerrados(campo):
+    """Los días que la empresa no trabaja salen en gris en el calendario (fecha_hora.js), con el motivo,
+    y debajo se dice cuáles son. El servidor igual lo vuelve a revisar (reglas._validar_fecha)."""
+    hoy = timezone.localdate()
+    cerrados = reglas.dias_cerrados(hoy, hoy + timedelta(days=reglas.MAX_DIAS_ADELANTO))
+    if cerrados:
+        proximos = reglas.proximos_cierres()[:3]
+        campo.widget.attrs['data-cerrados'] = json.dumps({d.isoformat(): m for d, m in cerrados.items()})
+        campo.widget.attrs['data-cerrados-texto'] = 'La empresa no trabaja ' + ', '.join(
+            f'{c.periodo} ({c.motivo})' for c in proximos) + ': esos días salen en gris.'
+
+
+class CerrarDiasForm(forms.Form):
+    """Cerrar unos días (la empresa no trabaja). Las reglas están en reglas.cerrar_dias."""
+    desde = campo_fecha('Desde')
+    hasta = forms.DateField(label='Hasta (si es un solo día, dejalo vacío)', required=False, widget=forms.DateInput(
+        attrs={'data-calendario': '', 'data-no-antes-de': 'id_desde', 'autocomplete': 'off',
+               'placeholder': 'El mismo día'}, format='%Y-%m-%d'))
+    motivo = forms.CharField(label='Motivo', max_length=60, widget=forms.TextInput(
+        attrs={'placeholder': 'Ej.: Día libre', 'autocomplete': 'off', 'data-validar': 'texto'}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        hoy = timezone.localdate()
+        for nombre in ('desde', 'hasta'):
+            self.fields[nombre].widget.attrs.update(
+                {'data-min': hoy.isoformat(), 'data-max': (hoy + timedelta(days=reglas.MAX_DIAS_ADELANTO)).isoformat()})
+            marcar_dias_cerrados(self.fields[nombre])
+            self.fields[nombre].widget.attrs.pop('data-cerrados-texto', None)
+        con_bootstrap(self)
 
 
 class PatenteField(forms.ModelChoiceField):
@@ -633,5 +667,34 @@ class AsignarPersonalForm(forms.Form):
     def __init__(self, *args, pedido, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['chofer'].queryset = reglas.personal_libre(pedido, reglas.ROL_CHOFER)
-        self.fields['ayudantes'].queryset = reglas.personal_libre(pedido, reglas.ROL_AYUDANTE)
+        # los ayudantes que pueden hacer alguna de las tareas; cada uno con su tarea (solo las que puede hacer)
+        self.libres = reglas.ayudantes_libres(pedido)
+        self.fields['ayudantes'].queryset = Usuario.objects.filter(pk__in=[a.pk for a in self.libres]) \
+                                                           .order_by('Apellido', 'Nombre')
+        inicio = timezone.localtime(pedido.inicio)
+        nombres = dict(PersonalPedido.TAREAS)
+
+        def horario(tarea):
+            desde, hasta = (timezone.localtime(x) for x in reglas.ventana(pedido.inicio, pedido.duracion_horas, tarea))
+            return ' a '.join(f'{x:%H:%M}' if x.date() == inicio.date() else f'{x:%d/%m %H:%M}' for x in (desde, hasta))
+
+        actuales = self.initial.get('tareas') or {}
+        for a in self.libres:
+            self.fields[f'tarea_{a.pk}'] = forms.ChoiceField(
+                choices=[(t, f'{nombres[t]} ({horario(t)})') for t in a.tareas_libres], required=False,
+                initial=actuales.get(a.pk) if actuales.get(a.pk) in a.tareas_libres else a.tareas_libres[0],
+                label=f'Tarea de {a.Nombre} {a.Apellido}')
         con_bootstrap(self)
+
+    def filas_ayudantes(self):
+        """Para la pantalla: cada ayudante con su casilla y su tarea."""
+        casillas = {str(op.data['value']): op for op in self['ayudantes']}
+        nombres = dict(PersonalPedido.TAREAS)
+        return [{'persona': a, 'casilla': casillas[str(a.pk)], 'tarea': self[f'tarea_{a.pk}'],
+                 'solo': ' o '.join(f'«{nombres[t]}»' for t in a.tareas_libres) if len(a.tareas_libres) < len(reglas.TAREAS) else ''}
+                for a in self.libres if str(a.pk) in casillas]
+
+    def tareas(self):
+        """{id del ayudante: tarea} de los ayudantes elegidos."""
+        return {a.pk: self.cleaned_data.get(f'tarea_{a.pk}') or PersonalPedido.COMPLETA
+                for a in self.cleaned_data.get('ayudantes', [])}

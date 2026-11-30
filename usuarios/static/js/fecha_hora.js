@@ -3,6 +3,7 @@
 // - la lista de horas muestra solo las que se pueden elegir: ni las que ya pasaron ni las que no
 //   llegan a la anticipación del servicio (data-anticipacion, en horas: «Pedir una mudanza» la cambia
 //   según el servicio elegido). Si hoy son las 10:30 y se pide con 2 horas, la lista arranca en 12:30.
+// - los días que la empresa no trabaja (data-cerrados: {fecha: motivo}) salen en gris y no se pueden elegir.
 // El servidor revisa lo mismo (reglas._validar_fecha, _validar_hora y _validar_anticipacion): esto solo evita el error.
 (function () {
   const dos = (n) => String(n).padStart(2, '0');
@@ -83,7 +84,17 @@
 
   document.querySelectorAll('input[data-calendario]').forEach((input) => {
     const selectHora = document.querySelector('select[data-hora-de="' + input.id + '"]');
+    const cerrados = input.dataset.cerrados ? JSON.parse(input.dataset.cerrados) : {};
     flatpickr(input, {
+      disable: Object.keys(cerrados),
+      // el día sin servicio, en gris y tachado, dice por qué al pasar el mouse (o con el lector de pantalla)
+      onDayCreate: (_, __, fp, dia) => {
+        const motivo = cerrados[iso(dia.dateObj)];
+        if (!motivo) return;
+        dia.classList.add('dia-cerrado');
+        dia.title = `La empresa no trabaja ese día (${motivo})`;
+        dia.setAttribute('aria-label', `${dia.getAttribute('aria-label') || ''}: la empresa no trabaja (${motivo})`);
+      },
       locale: 'es',
       dateFormat: 'Y-m-d',            // lo que se manda al servidor
       altInput: true,
@@ -105,6 +116,14 @@
         input.dispatchEvent(new Event('change', { bubbles: true })); // busca los vehículos libres
       },
     });
+    // debajo de la fecha: qué días no se trabaja
+    if (input.dataset.cerradosTexto && input._flatpickr) {
+      const ayuda = document.createElement('div');
+      ayuda.className = 'form-text dias-cerrados-ayuda';
+      ayuda.innerHTML = '<i class="bi bi-calendar-x me-1" aria-hidden="true"></i>';
+      ayuda.append(input.dataset.cerradosTexto);
+      input._flatpickr.altInput.after(ayuda);
+    }
     if (selectHora) {
       window.fechaHora.revisar(selectHora);
       // si la página queda abierta, cada minuto (y al abrir la lista) se saca la hora que va pasando

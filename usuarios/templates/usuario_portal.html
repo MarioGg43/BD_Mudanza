@@ -16,6 +16,7 @@
       <div class="saludo-numeros">
         <div class="tablero-mini"><b>{{ mudanzas|length }}</b><span>mudanza{{ mudanzas|length|pluralize }} asignada{{ mudanzas|length|pluralize }}</span></div>
         <div class="tablero-mini"><b>{{ en_curso }}</b><span>en curso ahora</span></div>
+        <a class="tablero-mini tablero-mini-enlace" href="{% url 'mis_mudanzas' %}?periodo=semana" title="Ver las mudanzas que hiciste esta semana"><b>{{ semana }}</b><span>realizada{{ semana|pluralize }} esta semana <i class="bi bi-arrow-right-short"></i></span></a>
         {% with proxima=mudanzas.0 %}{% if proxima %}<div class="tablero-mini"><b>{{ proxima.fecha_servicio|date:"d/m" }}</b><span>la próxima, a las {{ proxima.hora_servicio|time:"H:i" }}</span></div>{% endif %}{% endwith %}
         {% if vehiculos %}<div class="tablero-mini"><b>{{ vehiculos.0.patente }}</b><span>su vehículo habitual</span></div>{% endif %}
       </div>
@@ -41,11 +42,13 @@
     <h3 class="font-bold text-base flex items-center gap-2 mb-3">
       <i class="bi bi-calendar-check text-marca"></i>
       Mis mudanzas
+      <a href="{% url 'mis_mudanzas' %}" class="enlace-marca text-xs font-semibold ml-auto"><i class="bi bi-clock-history mr-1"></i>Ver las que ya hice</a>
     </h3>
     {% for p in mudanzas %}
     <div class="caja-suave p-4 rounded-xl mb-3 text-sm space-y-2 mudanza-portal" id="mudanza-{{ p.id_pedido }}">
       <div class="flex flex-wrap justify-between items-center gap-2">
         <p class="font-bold texto-tinta text-sm"><i class="bi bi-calendar-event text-marca mr-1"></i>{{ p.fecha_servicio|date:"l"|capfirst }} {{ p.fecha_servicio|date:"d/m/Y" }} · {{ p.hora_servicio|time:"H:i" }} a {{ p.hasta }}</p>
+        {% if p.mi_tarea and p.mi_tarea.Tarea != 'Completa' %}<span class="chip-tarea px-2 py-0.5 rounded font-semibold" title="Tu tarea en esta mudanza"><i class="bi bi-box-arrow-{% if p.mi_tarea.Tarea == 'Carga' %}in-up{% else %}down{% endif %} mr-1"></i>Tu tarea: {{ p.mi_tarea.get_Tarea_display|lower }}, {{ p.mi_horario }}</span>{% endif %}
         <span class="chip-marca px-2 py-0.5 rounded font-semibold">{% if p.en_curso %}En curso desde las {{ p.inicio_real|time:"H:i" }}{% elif p.estado == 'Confirmado' %}Confirmada{% else %}A confirmar{% endif %}</span>
       </div>
       {% if p.soy_chofer and p.estado == 'Confirmado' %}
@@ -77,7 +80,7 @@
       </div>
       <p><span class="texto-suave">Vehículo:</span> {{ p.patente_vehiculo.patente }} · {{ p.patente_vehiculo.marca_modelo }}
          &nbsp;·&nbsp; <span class="texto-suave">Servicios:</span> {% for d in p.detalles.all %}{{ d.idServicio.Tipo_servicio }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-      <p><span class="texto-suave">Equipo:</span> {% for x in p.personal.all %}{{ x.idUsuario.Nombre }} {{ x.idUsuario.Apellido }} ({{ x.get_Funcion_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>
+      <p><span class="texto-suave">Equipo:</span> {% for x in p.personal.all %}{{ x.idUsuario.Nombre }} {{ x.idUsuario.Apellido }} ({{ x.rol_y_tarea }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>
       <p><span class="texto-suave">Cliente:</span> {{ p.idUsuario.Nombre }} {{ p.idUsuario.Apellido }}{% if p.idUsuario.Telefono %} · Tel. {{ p.idUsuario.Telefono }}{% endif %}</p>
       {% if p.materiales %}
       <div>

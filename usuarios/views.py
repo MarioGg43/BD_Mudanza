@@ -1,14 +1,16 @@
 from django.contrib import messages
 from django.db.models import Count
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST, require_GET
 from django.utils import timezone
 import json
+from datetime import date, timedelta
 
 from .models import Usuario, Rol, Permiso, Pedido, Vehiculo
 from .permisos import (  # noqa: F401
-    get_usuario_actual, pantalla_inicio, puede_actuar_sobre_rol, requiere_permiso, requiere_permiso_api,
+    cartel_de_bloqueo, get_usuario_actual, pantalla_inicio, puede_actuar_sobre_rol, requiere_permiso, requiere_permiso_api,
     tiene_permiso,
 )
 from . import operaciones
@@ -34,8 +36,9 @@ def login_view(request):
         if not usuario or not usuario.verificar_clave(clave):
             return render(request, 'login.html', {'error': 'Usuario o contraseña incorrectos.'})
 
-        if not usuario.Activo:
-            return render(request, 'login.html', {'error': 'El usuario se encuentra dado de baja (Inactivo).'})
+        cartel = cartel_de_bloqueo(usuario)
+        if cartel:  # dado de baja o suspendido: un cartel que explica por qué no puede entrar
+            return render(request, 'login.html', {'cartel': cartel, 'ident': ident})
 
         # Si DebeCambiarClave está en True, se muestra el formulario de cambio obligatorio
         if usuario.DebeCambiarClave:
@@ -53,7 +56,8 @@ def login_view(request):
 
         return pantalla_inicio(usuario)
 
-    return render(request, 'login.html')
+    # si lo sacaron del sistema por una baja o una suspensión con la sesión abierta, se le dice por qué
+    return render(request, 'login.html', {'cartel': request.session.pop('cartel_login', None)})
 
 @require_POST
 def cambiar_clave_obligatoria(request):
@@ -141,7 +145,7 @@ def usuario_portal(request):
 
     from django.db.models import Q
     from datetime import timedelta
-    from pedidos.reglas import filtro_por_venir, se_puede_empezar  # pedidos depende de usuarios
+    from pedidos.reglas import filtro_por_venir, se_puede_empezar, ventana  # pedidos depende de usuarios
     from pedidos.mapa import como_llegar, puntos
     from pedidos import materiales
     permisos = usuario_actual.idRol.permisos.all()
@@ -170,6 +174,13 @@ def usuario_portal(request):
                             for m, c in materiales.sugeridos(p).items()]
         p.falta_algo = any(m.get('falta') for m in p.materiales)
         p.llamar, p.whatsapp = _contacto(p.idUsuario.Telefono)
+        # su tarea en esta mudanza: si solo carga o solo descarga, también de qué hora a qué hora
+        yo = next((x for x in p.personal.all() if x.idUsuario_id == usuario_actual.pk), None)
+        p.mi_tarea = yo
+        if yo and yo.Tarea != 'Completa':
+            desde, hasta = (timezone.localtime(t) for t in ventana(p.inicio, p.duracion_horas, yo.Tarea))
+            p.mi_horario = f'de {desde:%H:%M} a {hasta:%H:%M}' if desde.date() == hasta.date() \
+                else f'del {desde:%d/%m %H:%M} al {hasta:%d/%m %H:%M}'
     # lo que el chofer tiene que tocar ahora (en el celular queda fijo abajo): «Terminamos» o «Empezamos»
     accion = next((p for p in mudanzas if p.soy_chofer and p.estado == Pedido.CONFIRMADO
                    and (p.en_curso or p.puede_empezar)), None)
@@ -180,6 +191,9 @@ def usuario_portal(request):
         'vehiculos': vehiculos,
         'mudanzas': mudanzas,
         'en_curso': sum(1 for p in mudanzas if p.en_curso),
+        'semana': Pedido.objects.filter(estado=Pedido.FINALIZADO, personal__idUsuario=usuario_actual,
+                                        fecha_servicio__gte=timezone.localdate() - timedelta(
+                                            days=timezone.localdate().weekday())).distinct().count(),
     })
 
 def _contacto(telefono):
@@ -192,6 +206,73 @@ def _contacto(telefono):
     # en Argentina, WhatsApp pide el 9 de celular después del 54
     whatsapp = '549' + internacional[2:] if internacional.startswith('54') and not internacional.startswith('549') else internacional
     return f'tel:+{internacional}', f'https://wa.me/{whatsapp}'
+
+
+# ---- MUDANZAS REALIZADAS: el historial de cada empleado (lo ve él en su portal y el administrador)
+PERIODOS_HISTORIAL = [('semana', 'Esta semana'), ('mes', 'Este mes'), ('todas', 'Todas')]
+
+
+def _duracion(td):
+    """«4 h 20 min», «45 min»."""
+    minutos = round(td.total_seconds() / 60)
+    h, m = divmod(minutos, 60)
+    return f'{h} h {m:02d} min' if h and m else f'{h} h' if h else f'{m} min'
+
+
+def _historial(request, empleado, propio):
+    from pedidos.reglas import ventana  # pedidos depende de usuarios
+    hoy = timezone.localdate()
+    lunes, primero = hoy - timedelta(days=hoy.weekday()), hoy.replace(day=1)
+    hechas = Pedido.objects.filter(estado=Pedido.FINALIZADO, personal__idUsuario=empleado).distinct()
+    cantidades = {'semana': hechas.filter(fecha_servicio__gte=lunes).count(),
+                  'mes': hechas.filter(fecha_servicio__gte=primero).count(), 'todas': hechas.count()}
+    periodo = request.GET.get('periodo')
+    if periodo not in cantidades:
+        periodo = 'todas'
+    if periodo != 'todas':
+        hechas = hechas.filter(fecha_servicio__gte=lunes if periodo == 'semana' else primero)
+    mudanzas = list(hechas.select_related('idUsuario', 'patente_vehiculo')
+                    .prefetch_related('detalles__idServicio', 'personal__idUsuario')
+                    .order_by('-fecha_servicio', '-hora_servicio'))
+    total = timedelta()
+    for p in mudanzas:
+        yo = next(x for x in p.personal.all() if x.idUsuario_id == empleado.pk)
+        p.mi_parte = yo.rol_y_tarea
+        p.servicio = next((d.idServicio.Tipo_servicio for d in p.detalles.all()
+                           if d.idServicio.Categoria == 'Principal'), '')
+        # lo que duró de verdad (lo marcó el chofer); si solo cargó o descargó, su parte estimada
+        if yo.Tarea == 'Completa' and p.inicio_real and p.fin_real:
+            tiempo, p.real = p.fin_real - p.inicio_real, True
+        else:
+            desde, hasta = ventana(p.inicio, p.duracion_horas, yo.Tarea)
+            tiempo, p.real = hasta - desde, False
+        p.tiempo = _duracion(tiempo)
+        total += tiempo
+    return render(request, 'historial_mudanzas.html', {
+        'usuario_actual': get_usuario_actual(request), 'empleado': empleado, 'propio': propio,
+        'mudanzas': mudanzas, 'periodo': periodo, 'lunes': lunes, 'hoy': hoy,
+        'periodos': [(c, n, cantidades[c]) for c, n in PERIODOS_HISTORIAL],
+        'total_tiempo': _duracion(total) if mudanzas else '',
+    })
+
+
+def mis_mudanzas(request):
+    """El empleado ve las mudanzas que ya hizo."""
+    usuario = get_usuario_actual(request)
+    if not usuario:
+        return redirect('login')
+    if not tiene_permiso(usuario, 'MUDANZAS_OPERAR'):
+        return pantalla_inicio(usuario)
+    return _historial(request, usuario, propio=True)
+
+
+@requiere_permiso('USR_CONSULTAR')
+def mudanzas_empleado(request, dni):
+    """El administrador ve las mudanzas que hizo un empleado."""
+    empleado = get_object_or_404(Usuario.objects.select_related('idRol'), DNI=dni)
+    if empleado.idRol.nom_rol == 'Cliente':
+        return redirect(f"{reverse('pedidos_lista')}?cliente={empleado.id_usuario}")
+    return _historial(request, empleado, propio=False)
 
 
 # ---- MI CUENTA: cada persona ve sus datos y cambia su clave; el cliente, también su correo y teléfono ----
@@ -285,6 +366,38 @@ def reactivar_usuario(request, dni):
     except operaciones.ErrorUsuario as e:
         return _fallo(e)
     messages.success(request, f'{usuario.NombreUsuario} está activo otra vez.')
+    return JsonResponse({'ok': True})
+
+
+@require_POST
+@requiere_permiso_api('USR_BAJA')
+def suspender_usuario(request, dni):
+    """Suspende a un empleado por unos días (hasta una fecha) o hasta que se levante a mano."""
+    usuario = get_object_or_404(Usuario, DNI=dni)
+    hasta = None
+    if request.POST.get('modo') != 'indefinida':
+        try:
+            hasta = date.fromisoformat(request.POST.get('hasta', ''))
+        except ValueError:
+            return JsonResponse({'ok': False, 'error': 'Elegí hasta qué día dura la suspensión.', 'campo': 'hasta'},
+                                status=400)
+    try:
+        operaciones.suspender(request.usuario, usuario, hasta, request.POST.get('motivo', ''))
+    except operaciones.ErrorUsuario as e:
+        return JsonResponse({'ok': False, 'error': str(e), 'campo': e.campo}, status=e.status)
+    messages.success(request, f'Se suspendió a {usuario.Nombre} {usuario.Apellido} {usuario.suspension_texto}.')
+    return JsonResponse({'ok': True})
+
+
+@require_POST
+@requiere_permiso_api('USR_BAJA')
+def levantar_suspension(request, dni):
+    usuario = get_object_or_404(Usuario, DNI=dni)
+    try:
+        operaciones.levantar_suspension(request.usuario, usuario)
+    except operaciones.ErrorUsuario as e:
+        return _fallo(e)
+    messages.success(request, f'Se levantó la suspensión de {usuario.Nombre} {usuario.Apellido}: ya puede entrar.')
     return JsonResponse({'ok': True})
 
 

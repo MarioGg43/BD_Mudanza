@@ -14,8 +14,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import provincias
-from usuarios.models import (DetallePedido, InventarioDetalle, Objeto, Pedido, PersonalPedido, Reprogramacion,
-                             Servicio, Usuario, Vehiculo)
+from usuarios.models import (DetallePedido, DiaSinServicio, InventarioDetalle, Objeto, Pedido, PersonalPedido,
+                             Reprogramacion, Servicio, Usuario, Vehiculo)
 
 MAX_DIAS_ADELANTO = 365
 MAX_CANTIDAD = 999
@@ -94,6 +94,83 @@ def _validar_fecha(fecha, errores):
         errores['fecha_servicio'] = 'La fecha de la mudanza tiene que ser de hoy en adelante.'
     elif fecha > hoy + timedelta(days=MAX_DIAS_ADELANTO):
         errores['fecha_servicio'] = 'Se puede reservar con un año de anticipación como máximo.'
+    elif (cierre := cierre_del(fecha)):
+        errores['fecha_servicio'] = f'El {fecha:%d/%m} la empresa no trabaja ({cierre.motivo}). Elegí otro día.'
+
+
+# ---------------------------------------------------------------- días sin servicio
+MAX_DIAS_CIERRE = 60
+
+
+def cierre_del(fecha):
+    """El cierre que incluye ese día (la empresa no trabaja), o None."""
+    return DiaSinServicio.objects.filter(desde__lte=fecha, hasta__gte=fecha).first()
+
+
+def dias_cerrados(desde, hasta):
+    """{fecha: motivo} de cada día sin servicio entre esas fechas (para el calendario)."""
+    dias = {}
+    for c in DiaSinServicio.objects.filter(hasta__gte=desde, desde__lte=hasta):
+        dia = max(c.desde, desde)
+        while dia <= min(c.hasta, hasta):
+            dias[dia] = c.motivo
+            dia += timedelta(days=1)
+    return dias
+
+
+def proximos_cierres(dias=MAX_DIAS_ADELANTO):
+    """Los cierres de hoy en adelante (hasta un año, o los próximos `dias`)."""
+    hoy = timezone.localdate()
+    return list(DiaSinServicio.objects.filter(hasta__gte=hoy, desde__lte=hoy + timedelta(days=dias))
+                .select_related('usuario'))
+
+
+def cerrar_dias(usuario, desde, hasta, motivo):
+    """La empresa no trabaja de `desde` a `hasta` (o solo `desde`). No se puede cerrar un día que ya
+    tiene mudanzas pendientes o confirmadas: primero se reprograman o se anulan. Si algo no es válido
+    lanza ErrorPedido."""
+    errores = {}
+    hoy = timezone.localdate()
+    hasta = hasta or desde
+    motivo = ' '.join((motivo or '').split())
+    if not desde:
+        errores['desde'] = 'Elegí desde qué día.'
+    elif desde < hoy:
+        errores['desde'] = 'No se puede cerrar un día que ya pasó.'
+    elif hasta < desde:
+        errores['hasta'] = '«Hasta» no puede ser antes que «Desde».'
+    elif (hasta - desde).days + 1 > MAX_DIAS_CIERRE:
+        errores['hasta'] = f'Se pueden cerrar hasta {MAX_DIAS_CIERRE} días seguidos.'
+    elif hasta > hoy + timedelta(days=MAX_DIAS_ADELANTO):
+        errores['hasta'] = 'Se puede cerrar con un año de anticipación como máximo.'
+    if not _con_palabras(motivo):
+        errores['motivo'] = 'Escribí el motivo con palabras, por ejemplo: Día libre.'
+    elif len(motivo) > 60:
+        errores['motivo'] = 'El motivo puede tener hasta 60 caracteres.'
+    if errores:
+        raise ErrorPedido(errores)
+    with transaction.atomic():
+        ya = DiaSinServicio.objects.select_for_update().filter(hasta__gte=desde, desde__lte=hasta).first()
+        if ya:
+            raise ErrorPedido({'desde': f'Ya está cerrado {ya.periodo} ({ya.motivo}). Elegí otros días.'})
+        mudanzas = list(Pedido.objects.filter(estado__in=Pedido.ACTIVOS, fecha_servicio__range=(desde, hasta))
+                        .exclude(filtro_vencidos()).order_by('fecha_servicio', 'hora_servicio'))
+        if mudanzas:
+            lista = ', '.join(f'N° {p.pk} ({p.fecha_servicio:%d/%m} {p.hora_servicio:%H:%M})' for p in mudanzas)
+            raise ErrorPedido({'desde': f'Esos días ya hay mudanzas: {lista}. Reprogramalas o anulalas y después '
+                                        'cerrá los días.'})
+        return DiaSinServicio.objects.create(desde=desde, hasta=hasta, motivo=motivo, usuario=usuario)
+
+
+def abrir_dias(id_cierre):
+    """Vuelve a abrir unos días cerrados. Un cierre que ya pasó queda como registro."""
+    cierre = DiaSinServicio.objects.filter(pk=id_cierre).first()
+    if cierre is None:
+        raise ErrorPedido('Ese cierre ya no existe.')
+    if cierre.hasta < timezone.localdate():
+        raise ErrorPedido('Esos días ya pasaron: quedan como registro.')
+    cierre.delete()
+    return cierre
 
 
 def _validar_hora(fecha, hora, errores):
@@ -179,6 +256,45 @@ def clave_objeto(texto):
     return ' '.join(palabras)
 
 
+SEP_OTRO = ' — '  # en la observación de «Otro»: el nombre de lo que es, y después el detalle
+
+
+def _como_suena(clave):
+    """La clave escrita como suena: sin h, b igual a v, s igual a z, c fuerte igual a k y sin letras
+    dobles ni espacios. Así «eladera» suena como «heladera», «meza» como «mesa», «sila» como «silla» y
+    «micro ondas» como «microondas»."""
+    t = clave.replace(' ', '').replace('h', '').replace('v', 'b').replace('z', 's')
+    t = re.sub(r'c([ei])', r's\1', t).replace('qu', 'k').replace('c', 'k')
+    return re.sub(r'(.)\1+', r'\1', t)
+
+
+def _distancia(a, b):
+    """Cuántas letras hay que cambiar, agregar o sacar para pasar de una palabra a la otra."""
+    fila = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        anterior, fila[0] = fila[0], i
+        for j, y in enumerate(b, 1):
+            anterior, fila[j] = fila[j], min(fila[j] + 1, fila[j - 1] + 1, anterior + (x != y))
+    return fila[-1]
+
+
+def parecido_del_catalogo(texto, objetos):
+    """El objeto de la lista que la persona quiso escribir con un error de tipeo, o None. Las palabras
+    cortas tienen que sonar igual; las de 5 letras o más admiten una letra distinta, y las de 9 o más, dos.
+    Así «eladera», «heladeraa», «telebisor» o «lavaropas» se reconocen, pero «cama» no se confunde con «caja»."""
+    escrito = _como_suena(clave_objeto(texto))
+    if len(escrito) < 3:
+        return None
+    mejor = None
+    for o in objetos:
+        de_la_lista = _como_suena(clave_objeto(o.nom_objeto))
+        tope = 0 if len(de_la_lista) < 5 else 1 if len(de_la_lista) < 9 else 2
+        d = _distancia(escrito, de_la_lista)
+        if d <= tope and (mejor is None or d < mejor[0]):
+            mejor = (d, o)
+    return mejor[1] if mejor else None
+
+
 def _validar_items(items, errores):
     """Cada objeto sale del catálogo (OBJETOS): no se escriben nombres, así no hay variantes
     como «mesa» y «meza». Lo que no está en la lista va como «Otro», contado en la observación.
@@ -205,9 +321,15 @@ def _validar_items(items, errores):
             errores['inventario'] = f'Objeto {n}: ese objeto ya no está en la lista. Elegí otro.'
         elif objeto.es_otro and not observacion:
             errores['inventario'] = f'Objeto {n}: si elegís «Otro», contá en la observación qué es.'
-        elif objeto.es_otro and clave_objeto(observacion) in en_la_lista:
-            errores['inventario'] = (f'Objeto {n}: «{observacion}» ya está en la lista como '
-                                     f'«{en_la_lista[clave_objeto(observacion)]}»: elegilo de ahí.')
+        elif objeto.es_otro and clave_objeto(observacion.split(SEP_OTRO)[0]) in en_la_lista:
+            nombre = observacion.split(SEP_OTRO)[0].strip()
+            errores['inventario'] = (f'Objeto {n}: «{nombre}» ya está en la lista como '
+                                     f'«{en_la_lista[clave_objeto(nombre)]}»: elegilo de ahí.')
+        elif objeto.es_otro and parecido_del_catalogo(observacion.split(SEP_OTRO)[0], en_la_lista.values()):
+            nombre = observacion.split(SEP_OTRO)[0].strip()
+            parecido = parecido_del_catalogo(nombre, en_la_lista.values())
+            errores['inventario'] = (f'Objeto {n}: «{nombre}» se parece a «{parecido}», que ya está en la lista. '
+                                     f'Si es eso, elegilo de ahí; si es otra cosa, escribilo de otra forma.')
         elif not objeto.es_otro and objeto.pk in vistos:
             errores['inventario'] = f'Ya agregaste «{objeto}»: sumá la cantidad en una sola fila.'
         elif len(observacion) > MAX_OBSERVACION:
@@ -571,19 +693,86 @@ ROL_CHOFER, ROL_AYUDANTE = 'Chofer', 'Ayudante de Carga'
 MAX_AYUDANTES = 6
 
 
-def personal_libre(pedido, rol):
-    """Empleados activos de ese rol sin otra mudanza que se superponga con el horario del pedido
-    (igual que los vehículos). Los del propio pedido cuentan como libres para poder editarlo."""
-    cruzados = pedidos_que_se_cruzan(pedido.inicio, pedido.duracion_horas, excluir=pedido)
-    ocupados = PersonalPedido.objects.filter(idPedido__in=[p.pk for p in cruzados]).values('idUsuario')
+TAREAS = [t for t, _ in PersonalPedido.TAREAS]
+HORAS_TAREA_MAX = 3
+
+
+def horas_de_tarea(horas):
+    """Cuánto dura solo la carga (o solo la descarga): la mitad de la mudanza, entre 1 y 3 horas."""
+    return max(1, min(HORAS_TAREA_MAX, horas // 2))
+
+
+def ventana(inicio, horas, tarea):
+    """Desde y hasta cuándo está ocupada una persona en una mudanza, según su tarea: la mudanza
+    completa, solo la primera parte (la carga en el origen) o solo la última (la descarga en el destino)."""
+    fin = inicio + timedelta(hours=horas)
+    parte = timedelta(hours=horas_de_tarea(horas))
+    if tarea == PersonalPedido.CARGA:
+        return inicio, inicio + parte
+    if tarea == PersonalPedido.DESCARGA:
+        return fin - parte, fin
+    return inicio, fin
+
+
+def ocupados_en(inicio, horas, tarea=PersonalPedido.COMPLETA, excluir=None):
+    """Los ids del personal que en otra mudanza está ocupado en la parte que le tocaría con esa tarea.
+    Así, quien solo carga a la mañana puede ir a otra mudanza a la tarde."""
+    desde, hasta = ventana(inicio, horas, tarea)
+    cruzados = pedidos_que_se_cruzan(desde, (hasta - desde).total_seconds() / 3600, excluir)
+    ids = set()
+    for x in PersonalPedido.objects.filter(idPedido__in=[p.pk for p in cruzados]).select_related('idPedido'):
+        a, b = ventana(x.idPedido.inicio, x.idPedido.duracion_horas, x.Tarea)
+        if a < hasta and b > desde:
+            ids.add(x.idUsuario_id)
+    return ids
+
+
+def suspendidos_el(dia):
+    """Los ids del personal suspendido ese día: no se les asignan mudanzas."""
+    return {u.pk for u in Usuario.objects.filter(SuspendidoDesde__isnull=False) if u.suspendido_el(dia)}
+
+
+def personal_libre(pedido, rol, tarea=PersonalPedido.COMPLETA):
+    """Empleados activos de ese rol, no suspendidos ese día, sin otra mudanza que se superponga con la
+    parte del pedido que les toca (igual que los vehículos). Los del propio pedido cuentan como libres
+    para poder editarlo."""
+    fuera = ocupados_en(pedido.inicio, pedido.duracion_horas, tarea, excluir=pedido) | suspendidos_el(pedido.fecha_servicio)
     return (Usuario.objects.filter(Activo=True, idRol__nom_rol=rol)
-            .exclude(pk__in=ocupados).order_by('Apellido', 'Nombre'))
+            .exclude(pk__in=fuera).order_by('Apellido', 'Nombre'))
 
 
-def asignar_personal(id_pedido, id_chofer, ids_ayudantes=()):
+def ayudantes_libres(pedido):
+    """Los ayudantes que pueden hacer al menos una de las tareas, cada uno con `tareas_libres`: las que
+    puede hacer (por ejemplo, solo cargar a la mañana si a la tarde tiene otra mudanza)."""
+    libres = {t: set(personal_libre(pedido, ROL_AYUDANTE, t).values_list('pk', flat=True)) for t in TAREAS}
+    todos = set().union(*libres.values())
+    ayudantes = list(Usuario.objects.filter(pk__in=todos).order_by('Apellido', 'Nombre'))
+    for a in ayudantes:
+        a.tareas_libres = [t for t in TAREAS if a.pk in libres[t]]
+    return ayudantes
+
+
+def en_conflicto(pedido, inicio, horas):
+    """Del personal de este pedido, quiénes no estarían libres si la mudanza pasa a ese horario
+    (según la tarea de cada uno) o estarían suspendidos ese día."""
+    suspendidos = suspendidos_el(timezone.localtime(inicio).date())
+    ocupados = {}
+    malos = []
+    for x in pedido.personal.select_related('idUsuario'):
+        if x.Tarea not in ocupados:
+            ocupados[x.Tarea] = ocupados_en(inicio, horas, x.Tarea, excluir=pedido)
+        if x.idUsuario_id in ocupados[x.Tarea] or x.idUsuario_id in suspendidos:
+            malos.append(x)
+    return malos
+
+
+def asignar_personal(id_pedido, id_chofer, ids_ayudantes=(), tareas=None):
     """Asigna el chofer (obligatorio) y los ayudantes (opcionales) de un pedido que todavía no
-    empezó. Reemplaza la asignación anterior. Si algo no es válido lanza ErrorPedido."""
+    empezó. Reemplaza la asignación anterior. Cada ayudante lleva su tarea ({id: tarea}; si no se
+    dice, la mudanza completa); el chofer siempre hace la mudanza completa porque maneja el camión.
+    Si algo no es válido lanza ErrorPedido."""
     ids = list(dict.fromkeys(int(i) for i in ids_ayudantes or ()))
+    tareas = {int(k): v for k, v in (tareas or {}).items()}
     with transaction.atomic():
         pedido = Pedido.objects.select_for_update().get(pk=id_pedido)
         if pedido.estado not in Pedido.ACTIVOS:
@@ -599,18 +788,32 @@ def asignar_personal(id_pedido, id_chofer, ids_ayudantes=()):
             errores['chofer'] = 'Elegí el chofer.'
         elif chofer is None:
             errores['chofer'] = 'Ese chofer no está libre en ese horario. Elegí otro.'
+        ayudantes = []
         if len(ids) > MAX_AYUDANTES:
             errores['ayudantes'] = f'Se pueden asignar hasta {MAX_AYUDANTES} ayudantes.'
+        elif any(tareas.get(i, PersonalPedido.COMPLETA) not in TAREAS for i in ids):
+            errores['ayudantes'] = 'Elegí la tarea de cada ayudante: mudanza completa, solo carga o solo descarga.'
         else:
-            ayudantes = list(personal_libre(pedido, ROL_AYUDANTE).filter(pk__in=ids))
-            if len(ayudantes) != len(ids):
-                errores['ayudantes'] = 'Alguno de los ayudantes no está libre en ese horario.'
+            nombres = dict(PersonalPedido.TAREAS)
+            libres = {a.pk: a for a in ayudantes_libres(pedido)}
+            for i in ids:
+                tarea = tareas.get(i, PersonalPedido.COMPLETA)
+                a = libres.get(i)
+                if a is None:
+                    errores['ayudantes'] = 'Alguno de los ayudantes no está libre en ese horario.'
+                elif tarea not in a.tareas_libres:
+                    puede = ' o '.join(f'«{nombres[t]}»' for t in a.tareas_libres)
+                    errores['ayudantes'] = (f'{a.Nombre} {a.Apellido} no está libre para «{nombres[tarea]}»: '
+                                            f'tiene otra mudanza que se cruza. Puede hacer {puede}.')
+                else:
+                    ayudantes.append((a, tarea))
         if errores:
             raise ErrorPedido(errores)
         pedido.personal.all().delete()
         PersonalPedido.objects.bulk_create(
             [PersonalPedido(idPedido=pedido, idUsuario=chofer, Funcion=PersonalPedido.CHOFER)]
-            + [PersonalPedido(idPedido=pedido, idUsuario=a, Funcion=PersonalPedido.AYUDANTE) for a in ayudantes])
+            + [PersonalPedido(idPedido=pedido, idUsuario=a, Funcion=PersonalPedido.AYUDANTE, Tarea=t)
+               for a, t in ayudantes])
     return pedido
 
 
@@ -651,19 +854,17 @@ def reprogramar(id_pedido, usuario, fecha, hora, patente, motivo, observacion=''
             raise ErrorPedido({'vehiculo': f'El vehículo {patente} no está libre en ese horario. '
                                            'Elegí otro vehículo u horario.'})
 
-        # el personal asignado tiene que estar libre en el horario nuevo
-        cruzados = pedidos_que_se_cruzan(inicio, pedido.duracion_horas, excluir=pedido)
-        ocupado = PersonalPedido.objects.filter(idPedido__in=[p.pk for p in cruzados]).values('idUsuario')
+        # el personal asignado tiene que estar libre en el horario nuevo (cada uno en la parte que le toca)
         chofer_nuevo = None
         if id_chofer:
+            fuera = ocupados_en(inicio, pedido.duracion_horas, excluir=pedido) | suspendidos_el(fecha)
             chofer_nuevo = (Usuario.objects.filter(pk=id_chofer, Activo=True, idRol__nom_rol=ROL_CHOFER)
-                            .exclude(pk__in=ocupado).first())
+                            .exclude(pk__in=fuera).first())
             if chofer_nuevo is None:
                 raise ErrorPedido({'chofer': 'Ese chofer no está libre en el horario nuevo. Elegí otro.'})
-        actual = pedido.personal.select_related('idUsuario')
-        if chofer_nuevo:  # el chofer de antes se reemplaza: no importa si estaba ocupado
-            actual = actual.exclude(Funcion=PersonalPedido.CHOFER)
-        ocupados = list(actual.filter(idUsuario__in=ocupado))
+        # si se pone otro chofer, el de antes se reemplaza: no importa si estaba ocupado
+        ocupados = [x for x in en_conflicto(pedido, inicio, pedido.duracion_horas)
+                    if not (chofer_nuevo and x.Funcion == PersonalPedido.CHOFER)]
         if ocupados and not quitar_ocupados:
             nombres = ', '.join(f'{x.idUsuario.Nombre} {x.idUsuario.Apellido}' for x in ocupados)
             raise ErrorPedido({'quitar_ocupados': f'No está libre en ese horario: {nombres}. Marcá «sacarlo del '
@@ -753,9 +954,7 @@ def editar_servicios(id_pedido, id_servicio, ids_adicionales=()):
             if not vehiculos_libres(pedido.inicio, horas, pedido).filter(patente=pedido.patente_vehiculo_id).exists():
                 raise ErrorPedido({'servicio': f'Con «{principal}» la mudanza dura {horas} h y el vehículo '
                                                f'{pedido.patente_vehiculo_id} no está libre todo ese tiempo.'})
-            ocupado = PersonalPedido.objects.filter(
-                idPedido__in=[p.pk for p in pedidos_que_se_cruzan(pedido.inicio, horas, excluir=pedido)]).values('idUsuario')
-            if pedido.personal.filter(idUsuario__in=ocupado).exists():
+            if en_conflicto(pedido, pedido.inicio, horas):
                 raise ErrorPedido({'servicio': f'Con «{principal}» la mudanza dura {horas} h y alguien del personal '
                                                'no está libre todo ese tiempo. Cambiá el personal primero.'})
             pedido.duracion_horas = horas
@@ -893,9 +1092,7 @@ def modificar_pedido(id_pedido, cliente, fecha_servicio, hora_servicio, origen, 
                 idPedido=pedido, fecha_anterior=pedido.fecha_servicio, hora_anterior=pedido.hora_servicio,
                 vehiculo_anterior_id=pedido.patente_vehiculo_id, fecha_nueva=fecha_servicio, hora_nueva=hora_servicio,
                 vehiculo_nuevo=vehiculo, motivo='Pedido del cliente', usuario=cliente, visto_cliente=True)
-        ocupado = PersonalPedido.objects.filter(
-            idPedido__in=[p.pk for p in pedidos_que_se_cruzan(inicio, horas, excluir=pedido)]).values('idUsuario')
-        pedido.personal.filter(idUsuario__in=ocupado).delete()
+        PersonalPedido.objects.filter(pk__in=[x.pk for x in en_conflicto(pedido, inicio, horas)]).delete()
         pedido.fecha_servicio, pedido.hora_servicio, pedido.duracion_horas = fecha_servicio, hora_servicio, horas
         nuevos = _puntos_validos(puntos)
         for lado, texto_nuevo in (('origen', origen), ('destino', destino)):

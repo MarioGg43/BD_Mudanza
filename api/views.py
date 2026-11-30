@@ -16,7 +16,7 @@ from pedidos.forms import FiltroPedidosForm, RegistroClienteForm, objetos_para_e
 from pedidos.pdf import respuesta_pdf
 from usuarios.models import Pedido, PersonalPedido, Servicio, Usuario, Vehiculo
 from usuarios import operaciones
-from usuarios.permisos import tiene_permiso
+from usuarios.permisos import cartel_de_bloqueo, tiene_permiso
 from vehiculos.empresa import camiones_para_mostrar
 from .autenticacion import crear_token, datos_usuario, endpoint, error, leer_json, publico
 
@@ -33,8 +33,10 @@ def login(request):
     usuario = _buscar(ident)
     if not usuario or not usuario.verificar_clave(clave):
         return error('Usuario o contraseña incorrectos.', 401)
-    if not usuario.Activo:
-        return error('El usuario está dado de baja.', 403)
+    cartel = cartel_de_bloqueo(usuario)
+    if cartel:  # dado de baja o suspendido: el mismo cartel que en el login de Django
+        texto = f"{cartel['titulo']}. {cartel['texto']}" + (f" Motivo: {cartel['motivo']}" if cartel.get('motivo') else '')
+        return error(texto, 403, errores={'cartel': cartel})
     if usuario.DebeCambiarClave:
         # React muestra el formulario para elegir la clave nueva (POST /auth/cambiar-clave)
         return error('Tu clave es provisoria: elegí una nueva para entrar.', 403,

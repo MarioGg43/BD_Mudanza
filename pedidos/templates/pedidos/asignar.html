@@ -10,23 +10,34 @@
     <form method="post" class="card-panel bg-white p-4" novalidate>
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
-        <p class="small text-muted">Solo aparece el personal activo que no tiene otra mudanza que se cruce con este horario.</p>
+        <p class="small text-muted">Solo aparece el personal activo, sin suspensión, que no tiene otra mudanza que se cruce con este horario.</p>
 
         <div class="mb-4">
             <label for="{{ form.chofer.id_for_label }}" class="form-label fw-semibold">{{ form.chofer.label }}</label>
             {{ form.chofer }}
             {% if sugerido %}<div class="form-text">Sugerido: {{ sugerido.Nombre }} {{ sugerido.Apellido }}, el chofer habitual del vehículo.</div>{% endif %}
+            <div class="form-text"><i class="bi bi-truck me-1"></i>El chofer hace la mudanza completa: maneja el camión del origen al destino.</div>
             {% if not form.fields.chofer.queryset %}<div class="form-text text-danger">No hay choferes libres en ese horario.</div>{% endif %}
             {% if form.chofer.errors %}<div class="invalid-feedback d-block">{{ form.chofer.errors.as_text }}</div>{% endif %}
         </div>
 
         <div class="mb-4">
             <p class="form-label fw-semibold mb-1">{{ form.ayudantes.label }} <span class="text-muted fw-normal small">(opcional, hasta {{ max_ayudantes }})</span></p>
-            {% for opcion in form.ayudantes %}
-            <div class="form-check">{{ opcion.tag }} <label class="form-check-label" for="{{ opcion.id_for_label }}">{{ opcion.choice_label }}</label></div>
+            <p class="small text-muted mb-2">Tildá a quién va y elegí su tarea: la mudanza completa, solo cargar en el origen o solo descargar en el destino.</p>
+            <div class="filas-ayudantes">
+            {% for f in form.filas_ayudantes %}
+            <div class="fila-ayudante{% if f.casilla.data.selected %} elegido{% endif %}" data-fila-ayudante>
+                <div class="form-check mb-0">{{ f.casilla.tag }} <label class="form-check-label fw-semibold" for="{{ f.casilla.id_for_label }}">{{ f.casilla.choice_label }}</label>
+                    {% if f.solo %}<div class="small text-muted">Ese día solo puede hacer {{ f.solo }}: tiene otra mudanza.</div>{% endif %}</div>
+                <div class="tarea-ayudante">
+                    <label for="{{ f.tarea.id_for_label }}" class="visually-hidden">{{ f.tarea.label }}</label>
+                    {{ f.tarea }}
+                </div>
+            </div>
             {% empty %}
             <p class="text-muted small mb-0">No hay ayudantes libres en ese horario.</p>
             {% endfor %}
+            </div>
             {% if form.ayudantes.errors %}<div class="invalid-feedback d-block">{{ form.ayudantes.errors.as_text }}</div>{% endif %}
         </div>
 
@@ -36,4 +47,14 @@
         </div>
     </form>
 </div>
+<script>
+// la tarea se elige solo para los ayudantes tildados
+document.querySelectorAll('[data-fila-ayudante]').forEach((fila) => {
+  const casilla = fila.querySelector('input[type="checkbox"]');
+  const tarea = fila.querySelector('select');
+  const ajustar = () => { tarea.disabled = !casilla.checked; fila.classList.toggle('elegido', casilla.checked); };
+  casilla.addEventListener('change', ajustar);
+  ajustar();
+});
+</script>
 {% endblock %}

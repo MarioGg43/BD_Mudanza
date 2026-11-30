@@ -30,7 +30,7 @@
             </div>
             {% if pedido.personal.all %}
             <div class="col-12">
-                <p class="small mb-1"><b>Personal asignado:</b> {% for x in pedido.personal.all %}{{ x.idUsuario.Nombre }} {{ x.idUsuario.Apellido }} ({{ x.get_Funcion_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.
+                <p class="small mb-1"><b>Personal asignado:</b> {% for x in pedido.personal.all %}{{ x.idUsuario.Nombre }} {{ x.idUsuario.Apellido }} ({{ x.rol_y_tarea }}){% if not forloop.last %}, {% endif %}{% endfor %}.
                     Tiene que estar libre en el horario nuevo.</p>
                 <div class="form-check">
                     {{ form.quitar_ocupados }}

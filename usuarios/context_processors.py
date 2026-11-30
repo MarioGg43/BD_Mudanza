@@ -32,11 +32,13 @@ def _materiales_bajos():
 UBICACIONES = [
     ('/tablero/', 'Principal', 'Tablero'), ('/notificaciones/configuracion/', 'Seguridad', 'Umbrales de alertas'),
     ('/notificaciones/', 'Principal', 'Notificaciones'), ('/pedidos/', 'Operación', 'Pedidos'),
+    ('/portal/mis-mudanzas/', 'Operación', 'Mis mudanzas realizadas'),
     ('/portal/', 'Operación', 'Portal del personal'), ('/vehiculos/', 'Catálogo', 'Vehículos'),
+    ('/dias-sin-servicio/', 'Operación', 'Días sin servicio'),
     ('/servicios/', 'Catálogo', 'Servicios'), ('/objetos/', 'Catálogo', 'Objetos'),
     ('/materiales/', 'Catálogo', 'Materiales'),
     ('/reportes/', 'Análisis', 'Reportes'), ('/auditoria/', 'Análisis', 'Auditoría'),
-    ('/panel/', 'Seguridad', 'Usuarios'), ('/roles/', 'Seguridad', 'Roles'), ('/mi-cuenta/', 'Cuenta', 'Mi cuenta'),
+    ('/panel/', 'Seguridad', 'Usuarios'), ('/usuarios/', 'Seguridad', 'Usuarios'), ('/roles/', 'Seguridad', 'Roles'), ('/mi-cuenta/', 'Cuenta', 'Mi cuenta'),
 ]
 
 

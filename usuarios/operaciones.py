@@ -1,9 +1,11 @@
 """Reglas del ABM de usuarios (Hito 2). Las usan el panel de Django (views.py) y la API de React
 (api/views_usuarios.py), así una regla se escribe una sola vez.
 `actor` es quien hace la operación: no puede actuar sobre roles con más permisos que el suyo."""
+from datetime import timedelta
+
 from django.utils import timezone
 
-from .models import Rol, Usuario
+from .models import Pedido, Rol, Usuario
 from .permisos import puede_actuar_sobre_rol
 from . import validaciones
 from .reglas_roles import (error_baja_gestor, error_cambio_rol_gestor, error_cruce_cliente,
@@ -101,6 +103,70 @@ def reactivar(actor, usuario):
     return usuario
 
 
+MAX_DIAS_SUSPENSION = 365
+
+
+def mudanzas_en_suspension(usuario, hasta=None):
+    """Las mudanzas que tiene asignadas desde hoy hasta ese día (o todas, si no hay fecha) y que
+    todavía no terminaron: con la suspensión no las podría hacer."""
+    mudanzas = Pedido.objects.filter(estado__in=Pedido.ACTIVOS, personal__idUsuario=usuario,
+                                     fecha_servicio__gte=timezone.localdate() - timedelta(days=1))
+    if hasta:
+        mudanzas = mudanzas.filter(fecha_servicio__lte=hasta)
+    hoy = timezone.localdate()
+    # la de ayer cuenta solo si todavía está en curso (una mudanza larga que empezó ayer)
+    return [p for p in mudanzas.distinct().order_by('fecha_servicio', 'hora_servicio')
+            if p.fecha_servicio >= hoy or p.en_curso]
+
+
+def suspender(actor, usuario, hasta=None, motivo=''):
+    """Suspende a un empleado: por unos días (hasta esa fecha inclusive, después vuelve solo) o, sin
+    fecha, hasta que el administrador la levante. Mientras dura no puede entrar ni se le asignan mudanzas.
+    No es la baja: no se toca el «Activo»."""
+    if usuario.pk == actor.pk:
+        raise ErrorUsuario('No podés suspenderte a vos mismo.')
+    _puede(actor, usuario.idRol)
+    if usuario.idRol.nom_rol == 'Cliente':
+        raise ErrorUsuario('A un cliente no se lo suspende: si hace falta, se lo da de baja.')
+    if not usuario.Activo:
+        raise ErrorUsuario('Esa cuenta está dada de baja: no hace falta suspenderla.')
+    error = error_baja_gestor(usuario)
+    if error:
+        raise ErrorUsuario(error)
+    hoy = timezone.localdate()
+    if hasta is not None:
+        if hasta < hoy:
+            raise ErrorUsuario('La fecha de fin no puede ser de un día que ya pasó.', campo='hasta')
+        if (hasta - hoy).days > MAX_DIAS_SUSPENSION:
+            raise ErrorUsuario('Una suspensión con fecha puede durar hasta un año. Si es por más tiempo, '
+                               'elegí «hasta que la levante».', campo='hasta')
+    try:
+        motivo = validaciones.texto_con_sentido(motivo, 'el motivo', minimo_letras=5)
+    except validaciones.DatoInvalido as e:
+        raise ErrorUsuario(str(e), campo='motivo')
+    if len(motivo) > 150:
+        raise ErrorUsuario('El motivo puede tener hasta 150 caracteres.', campo='motivo')
+    tiene = mudanzas_en_suspension(usuario, hasta)
+    if tiene:
+        lista = ', '.join(f'N° {p.pk} ({p.fecha_servicio:%d/%m})' for p in tiene)
+        raise ErrorUsuario(f'Tiene mudanzas asignadas en esos días: {lista}. Asigná a otra persona en esos '
+                           'pedidos y después suspendé la cuenta.')
+    usuario.SuspendidoDesde = timezone.now()
+    usuario.SuspendidoHasta = hasta
+    usuario.MotivoSuspension = motivo
+    usuario.save()
+    return usuario
+
+
+def levantar_suspension(actor, usuario):
+    _puede(actor, usuario.idRol)
+    if usuario.SuspendidoDesde is None:
+        raise ErrorUsuario('Esa cuenta no está suspendida.')
+    usuario.SuspendidoDesde = usuario.SuspendidoHasta = usuario.MotivoSuspension = None
+    usuario.save()
+    return usuario
+
+
 def restablecer_clave(actor, usuario, nueva=''):
     """Pone una clave provisoria (la elegida o una al azar) y exige cambiarla al entrar."""
     _puede(actor, usuario.idRol)
@@ -124,6 +190,8 @@ def cambiar_clave_provisoria(usuario, actual, nueva, confirmar):
     la clave actual, que las dos nuevas coincidan, que sea fuerte y que no repita la provisoria."""
     if not usuario.Activo:
         raise ErrorUsuario('El usuario se encuentra dado de baja (Inactivo).', 403)
+    if usuario.suspendido:
+        raise ErrorUsuario(f'Tu cuenta está suspendida {usuario.suspension_texto}.', 403)
     if not usuario.verificar_clave(actual):
         raise ErrorUsuario('La clave actual no coincide.')
     if nueva != confirmar:
