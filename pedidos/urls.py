@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_materiales, views_objetos, views_servicios
+from . import views, views_fotos, views_materiales, views_objetos, views_servicios
 
 urlpatterns = [
     path('registro/', views.registro, name='registro_cliente'),
@@ -23,6 +23,11 @@ urlpatterns = [
     path('pedidos/<int:id_pedido>/cancelar/', views.cancelar, name='pedidos_cancelar'),
     path('pedidos/<int:id_pedido>/relevamiento/', views.relevamiento, name='pedidos_relevamiento'),
     path('pedidos/<int:id_pedido>/terminar/', views.terminar, name='pedidos_terminar'),
+    path('pedidos/<int:id_pedido>/fotos/', views_fotos.pantalla, name='pedidos_fotos'),
+    path('pedidos/<int:id_pedido>/fotos/subir/', views_fotos.subir, name='pedidos_fotos_subir'),
+    path('fotos/<int:id_foto>/', views_fotos.ver, name='pedidos_foto'),
+    path('fotos/<int:id_foto>/borrar/', views_fotos.borrar, name='pedidos_foto_borrar'),
+    path('pedidos/<int:id_pedido>/whatsapp/', views.aviso_whatsapp, name='pedidos_whatsapp'),
     path('pedidos/<int:id_pedido>/recorrido/', views.recorrido, name='pedidos_recorrido'),
     path('pedidos/<int:id_pedido>/comprobante/', views.comprobante, name='pedidos_comprobante'),
     path('pedidos/<int:id_pedido>/comprobante/pdf/', views.comprobante_pdf, name='pedidos_comprobante_pdf'),

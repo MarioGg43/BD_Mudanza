@@ -1,4 +1,5 @@
 {% extends 'vehiculos/base.html' %}
+{% load static %}
 {% block title %}Pedido N° {{ pedido.id_pedido }}{% endblock %}
 {% block content %}
 <div class="mx-auto" style="max-width: 900px;">
@@ -102,15 +103,38 @@
         <p class="mb-0 {% if pedido.estado == 'Confirmado' %}text-danger fw-semibold{% else %}text-muted{% endif %}">Sin personal asignado.{% if pedido.estado == 'Pendiente' and se_puede_asignar %} Hace falta el chofer para confirmar.{% endif %}</p>
         {% endif %}
     </div>
+    {% if aviso_wa and pedido.estado != 'Anulado' and pedido.estado != 'Finalizado' or aviso_wa.enviados %}
+    {# Avisos al cliente por WhatsApp con un toque: se abre WhatsApp con el mensaje listo y queda anotado #}
+    <div class="card-panel bg-white p-4 mb-3" data-avisos-wa>
+        {% csrf_token %}
+        <h2 class="h6 fw-bold text-uppercase text-muted mb-2"><i class="bi bi-whatsapp me-1"></i>WhatsApp al cliente</h2>
+        {% if not aviso_wa.tiene_telefono %}
+        <p class="small text-muted mb-2">El cliente no tiene un teléfono cargado para avisarle por WhatsApp.</p>
+        {% elif aviso_wa.opciones %}
+        {% if aviso_wa.falta %}<p class="small fw-semibold text-success mb-2"><i class="bi bi-bell me-1"></i>Falta avisarle: {{ aviso_wa.falta|lower }}.</p>{% endif %}
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            {% for o in aviso_wa.opciones %}
+            <a href="{{ o.url }}" target="_blank" rel="noopener" class="btn btn-sm {% if o.falta %}btn-success{% else %}btn-outline-success{% endif %}"
+               data-aviso-wa="{% url 'pedidos_whatsapp' pedido.id_pedido %}" data-tipo="{{ o.tipo }}" data-reprogramacion="{{ o.reprogramacion.pk|default:'' }}" data-recargar>
+                <i class="bi bi-whatsapp me-1"></i>{% if o.falta %}Mandar{% else %}Volver a mandar{% endif %}: {{ o.tipo|lower }}</a>
+            {% endfor %}
+        </div>
+        <p class="small text-muted mb-2">Se abre WhatsApp con el mensaje listo: revisalo y tocá «Enviar».</p>
+        {% elif not aviso_wa.enviados %}
+        <p class="small text-muted mb-2">Todavía no hay nada para avisarle: el aviso de confirmación aparece cuando se confirma el pedido.</p>
+        {% endif %}
+        {% if aviso_wa.enviados %}
+        <ul class="list-unstyled small text-muted mb-0">
+            {% for a in aviso_wa.enviados %}<li><i class="bi bi-check2-all me-1 text-success"></i>{{ a.tipo }} · {{ a.fecha|date:"d/m H:i" }}{% if a.usuario %} · {{ a.usuario.Nombre }} {{ a.usuario.Apellido }}{% endif %}</li>{% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+    <script src="{% static 'js/whatsapp.js' %}?v=1" defer></script>
+    {% endif %}
     {% if reprogramaciones %}
     <div class="card-panel bg-white p-4 mb-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <h2 class="h6 fw-bold text-uppercase text-muted mb-0"><i class="bi bi-clock-history me-1"></i>Cambios de horario</h2>
-            {% if whatsapp %}
-            <a href="{{ whatsapp }}" target="_blank" rel="noopener" class="btn btn-sm btn-success"><i class="bi bi-whatsapp me-1"></i>Avisar al cliente por WhatsApp</a>
-            {% elif pedido.estado != 'Anulado' %}
-            <span class="small text-muted">El cliente no tiene un teléfono cargado para avisarle por WhatsApp.</span>
-            {% endif %}
         </div>
         <ul class="list-unstyled mb-0 small">
             {% for r in reprogramaciones %}
@@ -126,6 +150,30 @@
     {% endif %}
     {% endif %}
 
+    {% if fotos_pedido or puede_subir_fotos %}
+    {# Fotos de la mudanza: al llegar y al entregar. Respaldo de la empresa y del cliente si hay un reclamo #}
+    <div class="card-panel bg-white p-4 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h2 class="h6 fw-bold text-uppercase text-muted mb-0"><i class="bi bi-camera me-1"></i>Fotos de la mudanza</h2>
+            {% if puede_subir_fotos %}<a href="{% url 'pedidos_fotos' pedido.id_pedido %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-camera me-1"></i>Agregar fotos</a>{% endif %}
+        </div>
+        {% for grupo in fotos_pedido %}
+        <p class="small fw-semibold text-muted mb-1 mt-2">{{ grupo.nombre }} ({{ grupo.fotos|length }})</p>
+        <div class="fotos-grilla">
+            {% for f in grupo.fotos %}
+            <figure class="foto-miniatura">
+                <a href="{% url 'pedidos_foto' f.pk %}" target="_blank" rel="noopener" data-ampliar data-pie="{{ grupo.nombre }} · {{ f.fecha|date:'d/m H:i' }}">
+                    <img src="{% url 'pedidos_foto' f.pk %}" alt="Foto {{ grupo.nombre|lower }} {{ forloop.counter }}" loading="lazy"></a>
+                <figcaption>{{ f.fecha|date:"d/m H:i" }}</figcaption>
+            </figure>
+            {% empty %}<p class="small text-muted mb-0">Sin fotos.</p>{% endfor %}
+        </div>
+        {% empty %}
+        <p class="small text-muted mb-0">Todavía no hay fotos. El personal las saca al llegar y al entregar.</p>
+        {% endfor %}
+    </div>
+    <script src="{% static 'js/galeria.js' %}?v=1" defer></script>
+    {% endif %}
     {% if pedido.estado == 'Anulado' %}
     <div class="alert alert-secondary">
         <strong>Anulado</strong> el {{ pedido.fecha_anulacion|date:"d/m/Y H:i" }}

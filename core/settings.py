@@ -113,6 +113,10 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Las fotos que saca el personal en las mudanzas. No se publican en una dirección: las entrega una vista
+# que controla quién las puede ver (pedidos/views_fotos.py). La carpeta no va al repositorio.
+MEDIA_ROOT = BASE_DIR / 'media'
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 

@@ -1,6 +1,6 @@
 """Pantallas del pedido de mudanza (Hito 3). Las reglas viven en reglas.py."""
 from datetime import date, time
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -11,10 +11,10 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from usuarios.models import DiaSinServicio, Pedido, PersonalPedido, Reprogramacion, Servicio, Usuario
+from usuarios.models import DiaSinServicio, FotoPedido, Pedido, PersonalPedido, Reprogramacion, Servicio, Usuario
 from usuarios.permisos import pantalla_inicio, requiere_permiso_api
 from usuarios.views import get_usuario_actual
-from . import mapa, materiales, provincias, reglas, verificacion
+from . import fotos as fotos_reglas, mapa, materiales, provincias, reglas, verificacion, whatsapp as avisos_wa
 from .pdf import respuesta_pdf
 from .forms import (AnularForm, crear_cliente, AsignarPersonalForm, CerrarDiasForm, FiltroPedidosForm, InventarioFormSet, PedidoForm,
                     RegistroClienteForm, ReprogramarForm, ServiciosPedidoForm, objetos_para_elegir)
@@ -124,16 +124,18 @@ def detalle(request, id_pedido):
     reprogramaciones = list(pedido.reprogramaciones.select_related('usuario'))
     ultima = reprogramaciones[0] if reprogramaciones else None
     cambio_nuevo = bool(ultima and not ultima.visto_cliente)
-    whatsapp = ''
-    if ultima and pedido.estado in Pedido.ACTIVOS:
-        telefono = reglas.telefono_whatsapp(pedido.idUsuario.Telefono)
-        if telefono:
-            whatsapp = f'https://wa.me/{telefono}?text={quote(reglas.mensaje_reprogramacion(ultima))}'
+    # los avisos por WhatsApp (con un toque): solo para quien gestiona los pedidos
+    aviso_wa = avisos_wa.para_el_detalle(pedido) if tiene_permiso(request.usuario, 'PED_GESTIONAR') else None
+    # las fotos de la mudanza (las ve también el cliente: son el respaldo de las dos partes)
+    todas = list(pedido.fotos.select_related('usuario'))
+    fotos_pedido = [{'nombre': nombre, 'fotos': [f for f in todas if f.momento == clave]}
+                    for clave, nombre in FotoPedido.MOMENTOS] if todas else []
     if cambio_nuevo and pedido.idUsuario_id == request.usuario.id_usuario:
         pedido.reprogramaciones.filter(visto_cliente=False).update(visto_cliente=True)
     return render(request, 'pedidos/detalle.html', {
         'pedido': pedido, 'reprogramaciones': reprogramaciones, 'ultima': ultima, 'cambio_nuevo': cambio_nuevo,
-        'whatsapp': whatsapp,
+        'aviso_wa': aviso_wa, 'fotos_pedido': fotos_pedido,
+        'puede_subir_fotos': fotos_reglas.puede_subir(request.usuario, pedido),
         'como_llegar': mapa.como_llegar(pedido.origen, pedido.destino, *mapa.puntos(pedido)),
         'siguiente': siguiente, 'comparte_siguiente': siguiente and reglas.que_comparten(pedido, siguiente),
         'anterior': anterior, 'comparte_anterior': anterior and reglas.que_comparten(anterior, pedido),
@@ -423,7 +425,8 @@ def relevamiento(request, id_pedido):
             return redirect('usuario_portal')
     return render(request, 'pedidos/relevamiento.html', {
         'pedido': pedido, 'adicionales': adicionales, 'objetos': objetos_para_elegir(), 'errores': errores,
-        'datos': request.POST, 'filas_nuevas': range(5)})
+        'datos': request.POST, 'filas_nuevas': range(5),
+        'fotos_llegada': fotos_reglas.momentos_de(pedido)[FotoPedido.LLEGADA]})
 
 
 @requiere_permiso('MUDANZAS_OPERAR')
@@ -478,7 +481,8 @@ def terminar(request, id_pedido):
         if not filas and error:  # sin materiales no hay formulario que mostrar
             messages.error(request, error)
             return redirect('usuario_portal')
-    return render(request, 'pedidos/terminar.html', {'pedido': pedido, 'filas': filas, 'error': error})
+    return render(request, 'pedidos/terminar.html', {'pedido': pedido, 'filas': filas, 'error': error,
+                                                     'fotos_entrega': fotos_reglas.momentos_de(pedido)[FotoPedido.ENTREGA]})
 
 
 @requiere_permiso('PED_GESTIONAR')
@@ -689,3 +693,16 @@ def abrir_dias(request, id_cierre):
     else:
         messages.success(request, f'Se volvió a abrir {cierre.periodo}: ya se pueden pedir mudanzas esos días.')
     return redirect('dias_sin_servicio')
+
+
+@requiere_permiso('PED_GESTIONAR')
+@require_POST
+def aviso_whatsapp(request, id_pedido):
+    """Anota que se le mandó al cliente un aviso por WhatsApp (el botón abre WhatsApp con el mensaje)."""
+    get_object_or_404(Pedido, pk=id_pedido)
+    try:
+        avisos_wa.registrar(id_pedido, request.POST.get('tipo', ''), request.usuario,
+                            request.POST.get('reprogramacion') or None)
+    except reglas.ErrorPedido as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+    return JsonResponse({'ok': True})

@@ -46,6 +46,38 @@
     {% if 'USR_CONSULTAR' in permisos %}<a href="{% url 'admin_dashboard' %}"><span class="acceso-icono gris"><i class="bi bi-people"></i></span><span><b>Usuarios</b><small>Altas y bajas</small></span></a>{% endif %}
 </nav>
 
+{# ---------- avisos por WhatsApp que faltan mandar ---------- #}
+{% if avisos_whatsapp %}
+<section class="card-panel bg-white p-3 mb-4" aria-labelledby="tituloAvisosWa" data-avisos-wa>
+    {% csrf_token %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 id="tituloAvisosWa" class="h6 fw-bold mb-0"><i class="bi bi-whatsapp me-1 text-success"></i>Avisos por WhatsApp para mandar
+            <span class="badge rounded-pill text-bg-success ms-1" data-cuenta-avisos>{{ avisos_whatsapp|length }}</span></h2>
+        <small class="text-muted">Tocá «Mandar»: se abre WhatsApp con el mensaje listo y solo falta enviarlo.</small>
+    </div>
+    <ul class="list-unstyled mb-0 avisos-wa">
+        {% for a in avisos_whatsapp %}
+        <li data-fila-aviso>
+            <span class="aviso-wa-tipo">{{ a.tipo }}</span>
+            <span class="flex-grow-1" style="min-width:0">
+                <a href="{% url 'pedidos_detalle' a.pedido.id_pedido %}" class="fw-semibold">N° {{ a.pedido.id_pedido }}</a>
+                · {{ a.pedido.idUsuario.Apellido }}, {{ a.pedido.idUsuario.Nombre }}
+                <small class="text-muted">· {{ a.pedido.fecha_servicio|date:"d/m" }} {{ a.pedido.hora_servicio|time:"H:i" }}</small>
+            </span>
+            {% if a.url %}
+            <a href="{{ a.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-success"
+               data-aviso-wa="{% url 'pedidos_whatsapp' a.pedido.id_pedido %}" data-tipo="{{ a.tipo }}" data-reprogramacion="{{ a.reprogramacion.pk|default:'' }}">
+                <i class="bi bi-whatsapp me-1"></i>Mandar</a>
+            {% else %}
+            <span class="small text-muted" title="Cargale el teléfono al cliente">Sin teléfono</span>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+<script src="{% static 'js/whatsapp.js' %}?v=1" defer></script>
+{% endif %}
+
 {# ---------- indicadores del mes ---------- #}
 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
     <div class="col"><div class="tarjeta-kpi kpi-naranja">

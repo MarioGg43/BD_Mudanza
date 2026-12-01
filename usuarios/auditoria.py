@@ -10,6 +10,7 @@ import contextvars
 import json
 
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models.fields.files import FieldFile
 from django.db.models.signals import post_delete, post_save, pre_save
 
 # Quién está haciendo la operación en este pedido HTTP (lo pone el middleware)
@@ -57,7 +58,10 @@ def _valores(instancia):
     for campo in instancia._meta.concrete_fields:
         if campo.name in IGNORADOS:
             continue
-        datos[campo.name] = getattr(instancia, campo.attname)
+        valor = getattr(instancia, campo.attname)
+        if isinstance(valor, FieldFile):  # una foto: se guarda la ruta del archivo
+            valor = valor.name or ''
+        datos[campo.name] = valor
     return datos
 
 

@@ -1,0 +1,34 @@
+{% comment %}
+  Las fotos de un momento de la mudanza (al llegar o al entregar), con el botón para sacarlas desde el
+  celular. Se usa en el relevamiento, en «Terminamos» y en la pantalla de fotos; funciona igual con
+  Bootstrap o con Tailwind porque solo usa clases de marca.css. Va fuera de cualquier otro formulario.
+  Parámetros: pedido, momento ({clave, nombre, fotos, ayuda}), puede_subir, numero (opcional).
+  La página tiene que cargar fotos.js y galeria.js.
+{% endcomment %}
+<section class="fotos-momento" data-fotos data-subir="{% url 'pedidos_fotos_subir' pedido.id_pedido %}" data-max="12" data-momento="{{ momento.clave }}">
+    {% csrf_token %}
+    <div class="fotos-cabeza">
+        <h2 class="fotos-titulo"><i class="bi bi-camera"></i>{% if numero %}{{ numero }}. {% endif %}Fotos {{ momento.nombre|lower }}
+            <span class="fotos-cuenta" data-cuenta>{{ momento.fotos|length }}</span></h2>
+        {% if puede_subir %}
+        <label class="boton-foto">
+            <i class="bi bi-camera-fill"></i>Sacar o elegir fotos
+            <input type="file" accept="image/*" capture="environment" multiple class="visually-hidden sr-only" data-elegir-foto>
+        </label>
+        {% endif %}
+    </div>
+    <p class="fotos-ayuda">{{ momento.ayuda }}</p>
+    <div class="fotos-grilla" data-grilla>
+        {% for f in momento.fotos %}
+        <figure class="foto-miniatura" data-foto="{{ f.pk }}">
+            <a href="{% url 'pedidos_foto' f.pk %}" target="_blank" rel="noopener" data-ampliar data-pie="{{ momento.nombre }} · {{ f.fecha|date:'d/m H:i' }}">
+                <img src="{% url 'pedidos_foto' f.pk %}" alt="Foto {{ forloop.counter }} {{ momento.nombre|lower }}" loading="lazy"></a>
+            <figcaption>{{ f.fecha|date:"H:i" }}{% if f.usuario %} · {{ f.usuario.Nombre }}{% endif %}</figcaption>
+            {% if puede_subir %}<button type="button" class="foto-borrar" data-borrar="{% url 'pedidos_foto_borrar' f.pk %}" aria-label="Borrar esta foto"><i class="bi bi-x-lg"></i></button>{% endif %}
+        </figure>
+        {% empty %}
+        <p class="fotos-vacio" data-vacio>Todavía no hay fotos {{ momento.nombre|lower }}.</p>
+        {% endfor %}
+    </div>
+    <div class="fotos-estado" data-estado role="status" aria-live="polite"></div>
+</section>

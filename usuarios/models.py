@@ -5,6 +5,8 @@ Los campos de control que exige el Hito 2 (usuario automático, cambio de clave
 obligatorio, fecha de baja y de última modificación) se suman a USUARIOS.
 """
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 import hashlib
 from datetime import datetime, time, timedelta
@@ -512,6 +514,64 @@ class DiaSinServicio(models.Model):
         return f'del {self.desde:%d/%m} al {self.hasta:%d/%m}'
 
 
+class AvisoWhatsapp(models.Model):
+    """Un aviso al cliente por WhatsApp que se le mandó con un toque desde el sistema (el sistema arma el
+    mensaje y abre WhatsApp; el administrador lo envía). Sirve para saber qué falta avisar."""
+    CONFIRMACION, RECORDATORIO, REPROGRAMACION = 'Confirmación', 'Recordatorio', 'Reprogramación'
+    TIPOS = [(t, t) for t in (CONFIRMACION, RECORDATORIO, REPROGRAMACION)]
+
+    id_aviso = models.AutoField(primary_key=True)
+    idPedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, db_column='id_pedido',
+                                 related_name='avisos_whatsapp', verbose_name='Pedido')
+    tipo = models.CharField(max_length=15, choices=TIPOS, db_column='tipo_aviso', verbose_name='Tipo')
+    # en un aviso de reprogramación, de qué cambio de horario se avisó
+    idReprogramacion = models.ForeignKey('Reprogramacion', on_delete=models.CASCADE, blank=True, null=True,
+                                         db_column='id_reprogramacion', related_name='avisos_whatsapp')
+    usuario = models.ForeignKey(Usuario, on_delete=models.SET_NULL, blank=True, null=True, db_column='id_usuario',
+                                verbose_name='Lo mandó')
+    fecha = models.DateTimeField(auto_now_add=True, db_column='fecha_aviso', verbose_name='Fecha')
+
+    class Meta:
+        db_table = 'AVISOS_WHATSAPP'
+        ordering = ['-fecha']
+        verbose_name = 'Aviso por WhatsApp'
+        verbose_name_plural = 'Avisos por WhatsApp'
+
+    def __str__(self):
+        return f'Pedido {self.idPedido_id} - {self.tipo}'
+
+
+def _ruta_foto(foto, nombre):
+    """Las fotos van en una carpeta por pedido, con un nombre que no se puede adivinar."""
+    import uuid
+    return f'fotos_pedidos/{foto.idPedido_id}/{uuid.uuid4().hex}.{nombre.rsplit(".", 1)[-1].lower()}'
+
+
+class FotoPedido(models.Model):
+    """Una foto que saca el personal en la mudanza: al llegar (cómo estaba todo) o al entregar (cómo
+    quedó). Es el respaldo de las dos partes si hay un reclamo por daños."""
+    LLEGADA, ENTREGA = 'Llegada', 'Entrega'
+    MOMENTOS = [(LLEGADA, 'Al llegar'), (ENTREGA, 'Al entregar')]
+
+    id_foto = models.AutoField(primary_key=True)
+    idPedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, db_column='id_pedido',
+                                 related_name='fotos', verbose_name='Pedido')
+    momento = models.CharField(max_length=10, choices=MOMENTOS, db_column='momento_foto', verbose_name='Momento')
+    archivo = models.FileField(upload_to=_ruta_foto, max_length=200, db_column='archivo_foto', verbose_name='Archivo')
+    usuario = models.ForeignKey(Usuario, on_delete=models.SET_NULL, blank=True, null=True, db_column='id_usuario',
+                                verbose_name='La sacó')
+    fecha = models.DateTimeField(auto_now_add=True, db_column='fecha_foto', verbose_name='Fecha')
+
+    class Meta:
+        db_table = 'FOTOS_PEDIDO'
+        ordering = ['momento', 'fecha']
+        verbose_name = 'Foto del pedido'
+        verbose_name_plural = 'Fotos de los pedidos'
+
+    def __str__(self):
+        return f'Pedido {self.idPedido_id} - {self.get_momento_display()}'
+
+
 class Objeto(models.Model):
     """Catálogo de objetos que se pueden mudar. El inventario elige de acá en vez de escribir
     el nombre, así no se llena de variantes («mesa», «meza», «Mesa»). Lo que no está en la
@@ -680,3 +740,10 @@ class MovimientoMaterial(models.Model):
     def efecto_texto(self):
         e = self.efecto
         return f'+{e}' if e > 0 else f'−{-e}' if e < 0 else ''
+
+
+@receiver(post_delete, sender=FotoPedido)
+def _borrar_el_archivo(sender, instance, **kwargs):
+    """Si se borra la foto (o el pedido entero), el archivo no queda suelto en la carpeta."""
+    if instance.archivo:
+        instance.archivo.delete(save=False)

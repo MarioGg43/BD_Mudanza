@@ -1128,3 +1128,51 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   .cabecera .menu-marca a[href$="/login/"] { order: -2; background: #fff; color: var(--rojo-osc); margin-right: .25rem; }
   .cabecera .menu-marca a[href$="/registro/"] { order: -1; }
 }
+
+/* ---------- Avisos por WhatsApp para mandar (tablero) ---------- */
+.avisos-wa li { display: flex; align-items: center; gap: .75rem; padding: .55rem 0; border-bottom: 1px solid var(--linea); }
+.avisos-wa li:last-child { border-bottom: 0; }
+.avisos-wa li.avisado { opacity: .6; }
+.aviso-wa-tipo { flex: none; min-width: 7.5rem; padding: .2rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 600;
+  text-align: center; background: var(--ok-bg); color: var(--ok); }
+@media (max-width: 575.98px) {
+  .avisos-wa li { flex-wrap: wrap; gap: .4rem .6rem; }
+  .aviso-wa-tipo { min-width: 0; }
+}
+
+/* ---------- Fotos de la mudanza ---------- */
+.fotos-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .6rem; }
+.foto-miniatura { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: var(--fondo);
+  border: 1px solid var(--linea); }
+.foto-miniatura img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.foto-miniatura figcaption { padding: .25rem .5rem; font-size: .72rem; color: var(--tinta-2); }
+.foto-miniatura.foto-nueva { animation: vo-entra .3s ease both; }
+.foto-borrar { position: absolute; top: .35rem; right: .35rem; display: grid; place-items: center; width: 30px; height: 30px;
+  border: 0; border-radius: 50%; background: rgba(35, 26, 21, .72); color: #fff; font-size: .8rem; }
+.foto-borrar:hover { background: var(--rojo-osc); }
+.boton-foto { cursor: pointer; }
+.foto-grande { max-height: 78vh; width: 100%; object-fit: contain; background: #111; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .foto-miniatura.foto-nueva { animation: none; } }
+.fotos-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
+.fotos-titulo { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: .82rem; font-weight: 700;
+  letter-spacing: .03em; text-transform: uppercase; color: var(--tinta-2); }
+.fotos-titulo .bi { color: var(--naranja-osc); }
+.fotos-cuenta { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; padding: 0 .4rem; border-radius: 999px;
+  background: var(--naranja-suave); color: var(--naranja-osc); font-size: .78rem; font-weight: 700; }
+/* el campo de archivo queda escondido (el botón es la etiqueta): igual con Bootstrap o con Tailwind */
+.boton-foto input[type="file"] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0; }
+.boton-foto { position: relative; display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .55rem 1rem; border-radius: 12px; cursor: pointer;
+  background: var(--grad); color: #fff; font-size: .9rem; font-weight: 600; box-shadow: var(--sombra); }
+.boton-foto:hover { filter: brightness(1.06); }
+.boton-foto:focus-within { outline: 3px solid var(--naranja); outline-offset: 2px; }
+.fotos-ayuda { margin: 0 0 .75rem; color: var(--tinta-2); font-size: .85rem; }
+.fotos-vacio { margin: 0; color: var(--tinta-3); font-size: .85rem; }
+.fotos-estado { margin-top: .5rem; font-size: .85rem; color: var(--tinta-2); }
+.fotos-estado:empty { display: none; }
+.fotos-estado.ok { color: var(--ok); font-weight: 600; }
+.fotos-estado.mal { color: var(--rojo-osc); font-weight: 600; }
+.girando { display: inline-block; animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (max-width: 575.98px) { .boton-foto { width: 100%; justify-content: center; padding: .75rem 1rem; } }
+@media (prefers-reduced-motion: reduce) { .girando { animation: none; } }
