@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
@@ -134,7 +135,9 @@ def detalle(request, id_pedido):
         pedido.reprogramaciones.filter(visto_cliente=False).update(visto_cliente=True)
     return render(request, 'pedidos/detalle.html', {
         'pedido': pedido, 'reprogramaciones': reprogramaciones, 'ultima': ultima, 'cambio_nuevo': cambio_nuevo,
-        'aviso_wa': aviso_wa, 'fotos_pedido': fotos_pedido,
+        'aviso_wa': aviso_wa, 'fotos_pedido': fotos_pedido, 'motivos_recargo': MOTIVOS_RECARGO,
+        'diferencias': [i for i in pedido.inventario.all() if i.cantidad_declarada is not None and i.cantidad_declarada != i.Cantidad],
+        'puede_recargo': pedido.estado in reglas.ESTADOS_CON_RECARGO and bool(pedido.inicio_real or pedido.estado == Pedido.FINALIZADO),
         'puede_subir_fotos': fotos_reglas.puede_subir(request.usuario, pedido),
         'como_llegar': mapa.como_llegar(pedido.origen, pedido.destino, *mapa.puntos(pedido)),
         'siguiente': siguiente, 'comparte_siguiente': siguiente and reglas.que_comparten(pedido, siguiente),
@@ -416,8 +419,7 @@ def relevamiento(request, id_pedido):
                                'observacion': request.POST.get(f'nuevo-{n}-observacion', '')})
         try:
             reglas.relevamiento(id_pedido, request.usuario, reales, nuevos,
-                                [int(x) for x in request.POST.getlist('adicionales')],
-                                request.POST.get('recargo') or 0, request.POST.get('motivo', ''))
+                                [int(x) for x in request.POST.getlist('adicionales')])
         except reglas.ErrorPedido as e:
             errores = e.errores
         else:
@@ -426,7 +428,7 @@ def relevamiento(request, id_pedido):
     return render(request, 'pedidos/relevamiento.html', {
         'pedido': pedido, 'adicionales': adicionales, 'objetos': objetos_para_elegir(), 'errores': errores,
         'datos': request.POST, 'filas_nuevas': range(5),
-        'fotos_llegada': fotos_reglas.momentos_de(pedido)[FotoPedido.LLEGADA]})
+        'fotos_llegada': fotos_reglas.momentos_de(pedido)[FotoPedido.LLEGADA], 'falta_foto': reglas.FALTA_FOTO})
 
 
 @requiere_permiso('MUDANZAS_OPERAR')
@@ -706,3 +708,21 @@ def aviso_whatsapp(request, id_pedido):
     except reglas.ErrorPedido as e:
         return JsonResponse({'ok': False, 'error': str(e)}, status=400)
     return JsonResponse({'ok': True})
+
+
+MOTIVOS_RECARGO = ['Objetos de más que no estaban declarados', 'Escaleras sin ascensor', 'Espera en el destino']
+
+
+@requiere_permiso('PED_GESTIONAR')
+@require_POST
+def recargo(request, id_pedido):
+    """El administrador pone (o saca, con 0) el recargo, viendo lo que encontró el chofer y las fotos."""
+    get_object_or_404(Pedido, pk=id_pedido)
+    try:
+        p = reglas.poner_recargo(id_pedido, request.usuario, request.POST.get('monto'), request.POST.get('motivo', ''))
+    except reglas.ErrorPedido as e:
+        messages.error(request, ' '.join(e.errores.values()))
+    else:
+        messages.success(request, f'Recargo de ${p.recargo:,.0f} guardado: el total queda en ${p.total:,.0f}.'.replace(',', '.')
+                         if p.recargo else 'Se sacó el recargo.')
+    return redirect(f"{reverse('pedidos_detalle', args=[id_pedido])}#recargo")

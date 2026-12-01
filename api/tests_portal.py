@@ -43,7 +43,7 @@ class ApiPortalTest(ApiBase):
                 'adicionales': [self.embalaje.pk], 'recargo': 20000, 'motivo': 'Había un piano'})
             self.assertEqual(r.status_code, 200, r.content)
             self.p.refresh_from_db()
-            self.assertEqual(self.p.recargo, 20000)
+            self.assertEqual(self.p.recargo, 0)  # el recargo ya no lo pone el chofer: lo decide el administrador
             item = self.p.inventario.get(idObjeto__nom_objeto='Heladera')
             self.assertEqual((item.Cantidad, item.cantidad_declarada), (2, 1))
             self.assertEqual(self.mandar(f'/api/portal/{self.p.pk}/terminar').status_code, 200)
@@ -56,7 +56,7 @@ class ApiPortalTest(ApiBase):
             r = self.mandar(f'/api/portal/{self.p.pk}/relevamiento', {
                 'nuevos': [{'objeto': obj('Otro').pk, 'cantidad': 1, 'observacion': 'heladeras'}],
                 'recargo': 5000, 'motivo': ''})
-        self.assertEqual(set(r.json()['errores']), {'inventario', 'motivo'})
+        self.assertEqual(set(r.json()['errores']), {'inventario'})  # el recargo del chofer ya no se lee
 
     def test_no_empieza_antes_ni_si_no_es_el_chofer(self):
         r = self.mandar(f'/api/portal/{self.p.pk}/empezar')

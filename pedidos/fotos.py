@@ -1,7 +1,7 @@
 """Fotos de la mudanza: el personal las saca con el celular al llegar (cómo estaba todo) y al entregar
 (cómo quedó). Son el respaldo de la empresa y del cliente si hay un reclamo por daños.
 
-- Las suben el personal asignado mientras la mudanza está en curso, y el administrador.
+- Las sube el chofer de la mudanza mientras está en curso (es el responsable), y el administrador.
 - Las ven el administrador, el personal de esa mudanza y el cliente del pedido. No tienen una dirección
   pública: las entrega una vista que controla quién las pide (views_fotos.ver).
 - En el celular se achican antes de subirlas (fotos.js); acá se vuelve a controlar el tipo y el tamaño.
@@ -36,18 +36,19 @@ def puede_ver(usuario, pedido):
 
 
 def puede_subir(usuario, pedido):
-    """El personal de la mudanza, mientras está en curso; el administrador, también después."""
+    """El chofer de la mudanza, mientras está en curso; el administrador, también después."""
     if not usuario:
         return False
     if tiene_permiso(usuario, 'PED_GESTIONAR'):
         return pedido.en_curso or pedido.estado == Pedido.FINALIZADO
-    return pedido.en_curso and _es_del_personal(usuario, pedido)
+    return pedido.en_curso and PersonalPedido.objects.filter(
+        idPedido=pedido, idUsuario=usuario, Funcion=PersonalPedido.CHOFER).exists()
 
 
 def subir(pedido, usuario, momento, archivo):
     """Guarda una foto. Si algo no sirve lanza ErrorPedido con el motivo."""
     if not puede_subir(usuario, pedido):
-        raise ErrorPedido('Las fotos las sube el personal de la mudanza mientras está en curso.')
+        raise ErrorPedido('Las fotos las sube el chofer de la mudanza mientras está en curso.')
     if momento not in dict(FotoPedido.MOMENTOS):
         raise ErrorPedido('Elegí si la foto es de cuando llegaron o de cuando entregaron.')
     if archivo is None or not archivo.size:

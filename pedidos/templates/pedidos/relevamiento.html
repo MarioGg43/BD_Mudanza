@@ -5,16 +5,16 @@
 <div class="mx-auto" style="max-width: 720px;">
     <a href="{% url 'usuario_portal' %}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Volver al portal</a>
     <h1 class="h3 fw-bold mt-2 mb-1">Relevamiento · pedido N° {{ pedido.id_pedido }}</h1>
-    <p class="text-muted mb-4">{{ pedido.origen }} → {{ pedido.destino }}. Primero sacá las fotos de cómo está todo; después corregí lo que encontraste: las cantidades reales, lo que no estaba declarado y, si corresponde, un recargo.</p>
+    <p class="text-muted mb-4">{{ pedido.origen }} → {{ pedido.destino }}. Primero sacá las fotos de cómo está todo; después corregí lo que encontraste: las cantidades reales y lo que no estaba declarado. Si hay cosas de más, hace falta al menos una foto.</p>
 
     {# las fotos se guardan apenas se sacan: van fuera del formulario del relevamiento #}
     <div class="card-panel bg-white p-3 p-md-4 mb-3">
         {% include 'pedidos/_fotos_momento.html' with momento=fotos_llegada puede_subir=True numero=1 %}
     </div>
 
-    <form method="post" novalidate>
+    <form method="post" novalidate id="formRelevamiento">
         {% csrf_token %}
-        {% if errores %}<div class="alert alert-danger">{% for e in errores.values %}{{ e }} {% endfor %}</div>{% endif %}
+        {% if errores %}<div class="alert alert-danger" role="alert">{% for e in errores.values %}{{ e }} {% endfor %}</div>{% endif %}
 
         <div class="card-panel bg-white p-3 p-md-4 mb-3">
             <h2 class="h6 fw-bold text-uppercase text-muted mb-3"><i class="bi bi-box-seam me-1"></i>2. Lo que declaró el cliente</h2>
@@ -27,7 +27,8 @@
                 </div>
                 <label class="small text-muted" for="real-{{ i.pk }}">Real</label>
                 <input type="number" min="0" max="999" inputmode="numeric" class="form-control" style="width: 6rem;"
-                       id="real-{{ i.pk }}" name="real-{{ i.pk }}" value="{{ i.Cantidad }}">
+                       id="real-{{ i.pk }}" name="real-{{ i.pk }}" value="{{ i.Cantidad }}"
+                       data-declarado="{% if i.cantidad_declarada is not None %}{{ i.cantidad_declarada }}{% else %}{{ i.Cantidad }}{% endif %}">
             </div>
             {% endfor %}
         </div>
@@ -60,21 +61,7 @@
         </div>
         {% endif %}
 
-        <div class="card-panel bg-white p-3 p-md-4 mb-4">
-            <h2 class="h6 fw-bold text-uppercase text-muted mb-3"><i class="bi bi-cash-coin me-1"></i>{% if adicionales %}5{% else %}4{% endif %}. Recargo</h2>
-            <div class="row g-2">
-                <div class="col-5 col-md-3">
-                    <label class="form-label small" for="recargo">Monto ($)</label>
-                    <input type="number" min="0" step="1" class="form-control" id="recargo" name="recargo" value="{{ datos.recargo|default:pedido.recargo|floatformat:'0' }}">
-                </div>
-                <div class="col-7 col-md-9">
-                    <label class="form-label small" for="motivo">Motivo (obligatorio si hay recargo)</label>
-                    <input type="text" maxlength="200" class="form-control" id="motivo" name="motivo" autocomplete="off"
-                           value="{{ datos.motivo|default:pedido.motivo_recargo|default:'' }}" placeholder="Ej.: eran 10 camas, no 4">
-                </div>
-            </div>
-            <p class="small text-muted mt-2 mb-0">Total actual: ${{ pedido.total|floatformat:"2g" }}. El recargo se suma al total y queda en el comprobante del cliente.</p>
-        </div>
+        <p class="small text-muted mb-4"><i class="bi bi-info-circle me-1"></i>Si corresponde cobrar algo más, lo decide el administrador con lo que cargues acá y las fotos.</p>
 
         <div class="d-flex justify-content-end gap-3">
             <a href="{% url 'usuario_portal' %}" class="btn btn-outline-secondary">Cancelar</a>
@@ -85,6 +72,20 @@
 <script src="{% static 'js/fotos.js' %}?v=3" defer></script>
 <script src="{% static 'js/galeria.js' %}?v=1" defer></script>
 <script>
+// Si hay cosas de más (más cantidad que la declarada o algo que no estaba) hace falta al menos una foto
+// al llegar: se avisa antes de mandar (el servidor lo vuelve a revisar)
+document.getElementById('formRelevamiento').addEventListener('submit', (e) => {
+  const form = e.target;
+  const demas = [...form.querySelectorAll('[data-declarado]')].some((c) => Number(c.value) > Number(c.dataset.declarado))
+    || [...form.querySelectorAll('select[name$="-objeto"]')].some((s) => s.value);
+  const fotos = Number((document.querySelector('[data-momento="Llegada"] [data-cuenta]') || {}).textContent || 0);
+  if (demas && !fotos) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    avisar('Falta una foto', '{{ falta_foto|escapejs }}');
+    document.querySelector('[data-momento="Llegada"]').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
 document.getElementById('otraFila').addEventListener('click', () => {
   const oculta = document.querySelector('.fila-nueva.d-none');
   if (oculta) oculta.classList.remove('d-none');

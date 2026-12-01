@@ -103,6 +103,46 @@
         <p class="mb-0 {% if pedido.estado == 'Confirmado' %}text-danger fw-semibold{% else %}text-muted{% endif %}">Sin personal asignado.{% if pedido.estado == 'Pendiente' and se_puede_asignar %} Hace falta el chofer para confirmar.{% endif %}</p>
         {% endif %}
     </div>
+    {% if puede_recargo %}
+    {# El chofer informa lo que encontró (diferencias y fotos); el administrador decide si cobra un recargo #}
+    <div class="card-panel bg-white p-4 mb-3" id="recargo">
+        <h2 class="h6 fw-bold text-uppercase text-muted mb-2"><i class="bi bi-clipboard-check me-1"></i>Lo que encontró el chofer y recargo</h2>
+        {% if diferencias %}
+        <ul class="small mb-2">
+            {% for i in diferencias %}<li>{% if i.idObjeto.es_otro %}Otro: {{ i.Observacion }}{% else %}{{ i.idObjeto }}{% endif %}:
+                {% if i.cantidad_declarada == 0 %}<b>no estaba declarado</b> (había {{ i.Cantidad }}){% else %}declaró {{ i.cantidad_declarada }}, había <b>{{ i.Cantidad }}</b>{% endif %}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="small text-muted mb-2">El chofer no cargó diferencias con lo declarado.</p>
+        {% endif %}
+        {% if fotos_pedido %}<p class="small mb-3"><i class="bi bi-camera me-1"></i>Las fotos están más abajo, en «Fotos de la mudanza».</p>{% endif %}
+        <form method="post" action="{% url 'pedidos_recargo' pedido.id_pedido %}" class="row g-2 align-items-end" novalidate
+              data-confirmar="¿Guardar el recargo?" data-confirmar-detalle="Se suma al total del pedido y el cliente lo ve en su pedido y en el comprobante." data-confirmar-boton="Sí, guardarlo">
+            {% csrf_token %}
+            <div class="col-sm-4">
+                <label for="montoRecargo" class="form-label small fw-semibold">Recargo ($)</label>
+                <input type="number" min="0" step="1" class="form-control" id="montoRecargo" name="monto" value="{{ pedido.recargo|floatformat:'0' }}">
+            </div>
+            <div class="col-sm-8">
+                <label for="motivoRecargo" class="form-label small fw-semibold">Motivo (si hay recargo)</label>
+                <input type="text" maxlength="200" class="form-control" id="motivoRecargo" name="motivo" autocomplete="off"
+                       value="{{ pedido.motivo_recargo|default:'' }}" placeholder="Ej.: había 25 cajas, no 10">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
+                {% for m in motivos_recargo %}<button type="button" class="chip-dias" data-motivo-recargo="{{ m }}">{{ m }}</button>{% endfor %}
+                <button class="btn btn-primary btn-sm fw-semibold ms-auto">Guardar el recargo</button>
+            </div>
+        </form>
+        <p class="small text-muted mt-2 mb-0">Con 0 se saca. El total se recalcula solo.</p>
+    </div>
+    <script>
+    document.querySelectorAll('[data-motivo-recargo]').forEach((b) => b.addEventListener('click', () => {
+      const m = document.getElementById('motivoRecargo');
+      m.value = b.dataset.motivoRecargo;
+      m.focus();
+    }));
+    </script>
+    {% endif %}
     {% if aviso_wa and pedido.estado != 'Anulado' and pedido.estado != 'Finalizado' or aviso_wa.enviados %}
     {# Avisos al cliente por WhatsApp con un toque: se abre WhatsApp con el mensaje listo y queda anotado #}
     <div class="card-panel bg-white p-4 mb-3" data-avisos-wa>

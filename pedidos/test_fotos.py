@@ -44,7 +44,7 @@ class FotosTest(BaseVistas):
     def subir(self, momento='Llegada', archivo=None):
         return self.client.post(f'/pedidos/{self.p.pk}/fotos/subir/', {'momento': momento, 'foto': archivo or foto()})
 
-    def test_el_personal_las_sube_con_la_mudanza_en_curso(self):
+    def test_el_chofer_las_sube_con_la_mudanza_en_curso(self):
         self.entrar(CHOFER)
         r = self.subir()
         self.assertEqual(r.status_code, 400)
@@ -56,7 +56,10 @@ class FotosTest(BaseVistas):
         self.assertEqual((f.momento, f.usuario), ('Llegada', self.chofer))
         self.assertTrue(f.archivo.name.startswith(f'fotos_pedidos/{self.p.pk}/') and f.archivo.name.endswith('.jpg'))
         self.assertTrue(os.path.exists(f.archivo.path))
-        self.entrar(AYUDANTE)  # el ayudante de la mudanza también
+        self.entrar(AYUDANTE)  # el ayudante no: las sube el chofer, que es el responsable
+        self.assertEqual(self.subir('Entrega').status_code, 400)
+        self.assertEqual(FotoPedido.objects.count(), 1)
+        self.entrar(ADMIN)  # el administrador sí
         self.assertTrue(self.subir('Entrega').json()['ok'])
 
     def test_solo_fotos_y_con_tope(self):

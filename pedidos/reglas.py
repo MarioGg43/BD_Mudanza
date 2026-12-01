@@ -968,22 +968,17 @@ def editar_servicios(id_pedido, id_servicio, ids_adicionales=()):
     return pedido
 
 
-def relevamiento(id_pedido, usuario, reales, nuevos=(), ids_adicionales=(), recargo=0, motivo=''):
+FALTA_FOTO = ('Encontraste cosas de más: sacá al menos una foto al llegar (una por cada cosa distinta, '
+              'si podés). Es el respaldo ante el cliente.')
+
+
+def relevamiento(id_pedido, usuario, reales, nuevos=(), ids_adicionales=(), exigir_fotos=True):
     """Lo que encuentra el chofer al llegar (después de «Empezamos»): la cantidad real de cada
-    objeto (0 = no estaba), objetos que no se declararon, adicionales que hacen falta y un recargo
-    con su motivo. Se guarda lo que había declarado el cliente para poder mostrar la diferencia."""
+    objeto (0 = no estaba), objetos que no se declararon y adicionales que hacen falta. Se guarda lo
+    que había declarado el cliente para poder mostrar la diferencia. Si hay cosas de más, tiene que
+    haber al menos una foto al llegar (es el respaldo). El chofer informa; el recargo, si corresponde,
+    lo pone el administrador (poner_recargo). La app de React todavía no saca fotos: no se las pide."""
     errores = {}
-    motivo = (motivo or '').strip()
-    try:
-        recargo = Decimal(str(recargo or 0))
-    except Exception:
-        recargo = Decimal('-1')
-    if not Decimal('0') <= recargo <= MAX_RECARGO:
-        errores['recargo'] = 'El recargo tiene que ser un monto de 0 en adelante.'
-    elif recargo > 0 and not 5 <= len(motivo) <= MAX_OBSERVACION:
-        errores['motivo'] = 'Contá por qué se cobra el recargo (de 5 a 200 caracteres).'
-    elif recargo > 0 and not _con_palabras(motivo):
-        errores['motivo'] = 'Escribí el motivo del recargo con palabras (al menos 3 letras).'
     limpios = _validar_items(list(nuevos), errores) if nuevos else []
     if errores.get('inventario') == 'Agregá al menos un objeto.':
         errores.pop('inventario')
@@ -995,6 +990,8 @@ def relevamiento(id_pedido, usuario, reales, nuevos=(), ids_adicionales=(), reca
         if not pedido.inicio_real:
             raise ErrorPedido('Primero marcá «Empezamos»: el relevamiento se hace al llegar.')
         items = {i.pk: i for i in pedido.inventario.select_related('idObjeto')}
+        if exigir_fotos and not pedido.fotos.filter(momento='Llegada').exists() and _hay_de_mas(items, reales, limpios):
+            raise ErrorPedido({'fotos': FALTA_FOTO})
         for id_item, cantidad in (reales or {}).items():
             item = items.get(int(id_item))
             if item is None:
@@ -1028,7 +1025,51 @@ def relevamiento(id_pedido, usuario, reales, nuevos=(), ids_adicionales=(), reca
             if errores:
                 raise ErrorPedido(errores)
             _poner_servicios(pedido, principal, adicionales)
-        pedido.recargo, pedido.motivo_recargo = recargo, (motivo or None) if recargo > 0 else None
+        recalcular_total(pedido)
+    return pedido
+
+
+def _hay_de_mas(items, reales, nuevos):
+    """Si el chofer encontró más de lo declarado: más cantidad de algo, o algo que no estaba."""
+    if nuevos:
+        return True
+    for id_item, cantidad in (reales or {}).items():
+        item = items.get(int(id_item))
+        try:
+            cantidad = int(cantidad)
+        except (TypeError, ValueError):
+            continue
+        declarado = item.cantidad_declarada if item and item.cantidad_declarada is not None else getattr(item, 'Cantidad', 0)
+        if item and cantidad > declarado:
+            return True
+    return False
+
+
+ESTADOS_CON_RECARGO = (Pedido.CONFIRMADO, Pedido.FINALIZADO)
+
+
+def poner_recargo(id_pedido, usuario, monto, motivo=''):
+    """El administrador decide el recargo con lo que encontró el chofer (las diferencias y las fotos).
+    Con 0 se saca. Se puede desde que la mudanza empezó, y también después de finalizada."""
+    motivo = ' '.join((motivo or '').split())
+    try:
+        monto = Decimal(str(monto if monto not in (None, '') else 0))
+    except (InvalidOperation, ValueError):
+        monto = Decimal('-1')
+    errores = {}
+    if not Decimal('0') <= monto <= MAX_RECARGO:
+        errores['monto'] = 'El recargo tiene que ser un monto de 0 en adelante.'
+    elif monto > 0 and not 5 <= len(motivo) <= MAX_OBSERVACION:
+        errores['motivo'] = 'Contá por qué se cobra el recargo (de 5 a 200 caracteres).'
+    elif monto > 0 and not _con_palabras(motivo):
+        errores['motivo'] = 'Escribí el motivo del recargo con palabras (al menos 3 letras).'
+    if errores:
+        raise ErrorPedido(errores)
+    with transaction.atomic():
+        pedido = Pedido.objects.select_for_update().get(pk=id_pedido)
+        if pedido.estado not in ESTADOS_CON_RECARGO or not (pedido.inicio_real or pedido.estado == Pedido.FINALIZADO):
+            raise ErrorPedido('El recargo se pone cuando la mudanza ya empezó: con lo que encontró el chofer.')
+        pedido.recargo, pedido.motivo_recargo = monto, (motivo if monto > 0 else None)
         pedido.save(update_fields=['recargo', 'motivo_recargo'])
         recalcular_total(pedido)
     return pedido

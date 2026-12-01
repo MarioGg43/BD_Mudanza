@@ -124,9 +124,9 @@ def relevamiento(request, id_pedido):
                    'observacion': str(n.get('observacion') or '')}
                   for n in (d.get('nuevos') or []) if isinstance(n, dict)]
         try:
+            # el recargo lo decide el administrador; las fotos todavía no están en la app de React
             reglas.relevamiento(id_pedido, request.usuario, reales, nuevos,
-                                [int(x) for x in d.get('adicionales') or [] if str(x).isdigit()],
-                                d.get('recargo') or 0, str(d.get('motivo') or ''))
+                                [int(x) for x in d.get('adicionales') or [] if str(x).isdigit()], exigir_fotos=False)
         except reglas.ErrorPedido as e:
             return error(str(e) if '__all__' in e.errores else 'Revisá los datos marcados.', errores=e.errores)
         return JsonResponse({'id': id_pedido})

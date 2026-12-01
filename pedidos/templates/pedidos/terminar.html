@@ -75,6 +75,10 @@
       filas.push(perdido.length ? { titulo: 'Se pierde', lineas: perdido.map((p) => ({ texto: p, destacado: true })), iguales: true }
                                 : ['Se pierde', 'Nada']);
       if (!form.querySelector('[data-material]')) filas.splice(0, filas.length, ['Materiales', 'Esta mudanza no llevó materiales del depósito']);
+      // sin fotos al entregar se puede terminar igual, pero se avisa: son el respaldo si hay un reclamo
+      const fotos = Number((document.querySelector('[data-momento="Entrega"] [data-cuenta]') || {}).textContent || 0);
+      filas.push(fotos ? ['Fotos al entregar', fotos === 1 ? '1 foto' : `${fotos} fotos`]
+                       : { titulo: 'Fotos al entregar', lineas: [{ texto: 'No sacaste ninguna. Son el respaldo si hay un reclamo: si podés, sacalas antes.', destacado: true }], iguales: true });
       return {
         titulo: '¿Terminaron la mudanza N° {{ pedido.id_pedido }}?',
         filas,
