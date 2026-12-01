@@ -272,6 +272,7 @@
         if (sinSentido(v)) return mensajeSinSentido(v, 'la calle');
         break;
       case 'localidad':
+        if (c.dataset.oficial === '1') break; // del listado oficial (mini_menu.js): «Armstrong» es real
         if (letras(v) < 3 || repite(v, 4)) return 'Escribí la localidad, por ejemplo Cerrillos.';
         if (sinSentido(v)) return mensajeSinSentido(v, 'la localidad');
         break;

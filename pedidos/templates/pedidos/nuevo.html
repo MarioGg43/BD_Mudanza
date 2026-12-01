@@ -267,6 +267,8 @@ lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar
 <script src="{% static 'js/elegir_direccion.js' %}?v=3" defer></script>
 {% endif %}
 {% include 'pedidos/_fecha_hora.html' %}
+{# la provincia y la localidad con un mini menú que se despliega debajo #}
+<script src="{% static 'js/mini_menu.js' %}?v=1" defer></script>
 {{ catalogo|json_script:"catalogo" }}
 {{ items_iniciales|json_script:"items-iniciales" }}
 
@@ -1027,13 +1029,10 @@ lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar
   function ajustarLocalidad(lado) {
     const enSalta = parte('provincia', lado).value === SALTA;
     const localidad = parte('localidad', lado);
-    if (enSalta) localidad.setAttribute('list', 'localidadesSalta');
-    else {
-      localidad.removeAttribute('list');
-      if (DE_SALTA.has(localidad.value.trim())) {                      // «Cerrillos» no queda en Córdoba
-        localidad.value = '';
-        localidad.classList.remove('v-bien', 'v-mal');
-      }
+    // las sugerencias de cada provincia las muestra el mini menú (mini_menu.js)
+    if (!enSalta && DE_SALTA.has(localidad.value.trim())) {            // «Cerrillos» no queda en Córdoba
+      localidad.value = '';
+      localidad.classList.remove('v-bien', 'v-mal');
     }
     localidad.placeholder = enSalta ? 'Por ejemplo, Cerrillos' : 'La ciudad o el pueblo';
   }

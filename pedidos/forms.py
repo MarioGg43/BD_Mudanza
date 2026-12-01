@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import timedelta
 
 from django import forms
+from django.templatetags.static import static
 from django.db import transaction
 from django.utils import timezone
 
@@ -165,22 +166,32 @@ class VehiculoField(forms.ModelChoiceField):
                 f'hasta {v.capacidad_kg:.0f} kg / {v.capacidad_m3:.0f} m³')
 
 
+# el listado oficial de localidades por provincia que se sugiere al escribir la localidad
+LOCALIDADES_URL = static('datos/localidades_ar.json') + '?v=1'
+
+
 class PedidoForm(forms.Form):
     """Solo convierte tipos; las reglas (fecha, hora, disponibilidad) están en reglas.py."""
     fecha_servicio = campo_fecha('Fecha de la mudanza')
     hora_servicio = campo_hora('Hora de inicio')
     # cada dirección en tres partes: la provincia de una lista (así no hay que adivinarla), la localidad
     # (con las de Salta como sugerencia) y la calle. Se guardan juntas: «Belgrano 100, El Carril, Salta».
+    # la provincia y la localidad se eligen con un mini menú (mini_menu.js): la provincia con un buscador y
+    # la localidad con las del listado oficial de esa provincia, que aparecen mientras se escribe
     provincia_origen = forms.ChoiceField(label='Provincia', initial=provincias.SALTA,
-                                         choices=[(p, p) for p in provincias.PROVINCIAS])
+                                         choices=[(p, p) for p in provincias.PROVINCIAS], widget=forms.Select(
+                                             attrs={'data-mini-menu': '', 'data-buscar': 'Buscar provincia…'}))
     localidad_origen = forms.CharField(max_length=60, label='Localidad', widget=forms.TextInput(
-        attrs={'list': 'localidadesSalta', 'autocomplete': 'off', 'placeholder': 'Por ejemplo, Cerrillos'}))
+        attrs={'autocomplete': 'off', 'placeholder': 'Por ejemplo, Cerrillos', 'data-sugerencias': '',
+               'data-provincia': 'provincia_origen', 'data-localidades-url': LOCALIDADES_URL}))
     calle_origen = forms.CharField(max_length=100, label='Calle y número', widget=forms.TextInput(
         attrs={'placeholder': 'Por ejemplo, Av. Belgrano 1250', 'data-lado': 'origen'}))
     provincia_destino = forms.ChoiceField(label='Provincia', initial=provincias.SALTA,
-                                          choices=[(p, p) for p in provincias.PROVINCIAS])
+                                          choices=[(p, p) for p in provincias.PROVINCIAS], widget=forms.Select(
+                                              attrs={'data-mini-menu': '', 'data-buscar': 'Buscar provincia…'}))
     localidad_destino = forms.CharField(max_length=60, label='Localidad', widget=forms.TextInput(
-        attrs={'list': 'localidadesSalta', 'autocomplete': 'off', 'placeholder': 'Por ejemplo, Cerrillos'}))
+        attrs={'autocomplete': 'off', 'placeholder': 'Por ejemplo, Cerrillos', 'data-sugerencias': '',
+               'data-provincia': 'provincia_destino', 'data-localidades-url': LOCALIDADES_URL}))
     calle_destino = forms.CharField(max_length=100, label='Calle y número', widget=forms.TextInput(
         attrs={'placeholder': 'Por ejemplo, Av. Belgrano 1250', 'data-lado': 'destino'}))
     servicio = forms.ModelChoiceField(queryset=Servicio.objects.none(), label='Servicio',
@@ -209,6 +220,9 @@ class PedidoForm(forms.Form):
 
     def _limpiar_localidad(self, lado):
         texto = ' '.join((self.cleaned_data.get(f'localidad_{lado}') or '').split())
+        provincia = self.cleaned_data.get(f'provincia_{lado}')
+        if provincias.es_localidad_oficial(texto, provincia):  # «Armstrong» o «El 49» son reales
+            return provincias.localidad_prolija(texto, provincia)
         if validaciones.letras(texto) < 3 or validaciones.repite_letras(texto, 4):
             raise forms.ValidationError('Escribí la localidad, por ejemplo Cerrillos.')
         if validaciones.sin_sentido(texto):

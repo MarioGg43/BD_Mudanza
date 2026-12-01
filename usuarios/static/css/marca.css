@@ -1198,3 +1198,37 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 @keyframes girar { to { transform: rotate(360deg); } }
 @media (max-width: 575.98px) { .boton-foto { width: 100%; justify-content: center; padding: .75rem 1rem; } }
 @media (prefers-reduced-motion: reduce) { .girando { animation: none; } }
+
+/* ---- mini menú para elegir de una lista (mini_menu.js): la provincia y la localidad del pedido ---- */
+.mini-menu { position: relative; }
+/* el <select> original sigue en el formulario (se envía y lo leen los demás scripts), pero no se ve */
+.mini-menu-original { position: absolute !important; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.mini-menu-boton { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.mini-menu.abierto .mini-menu-boton, .mini-menu.abierto > input {
+  border-color: #F3A56B; box-shadow: 0 0 0 .2rem rgba(255, 122, 0, .18);
+}
+.mini-menu-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 1060; width: max(100%, 270px); padding: .4rem;
+  background: #fff; border: 1px solid var(--linea); border-radius: 14px;
+  box-shadow: 0 18px 45px -12px rgba(60, 20, 0, .35); animation: menu-baja .14s ease-out;
+}
+.mini-menu-buscador { position: relative; margin-bottom: .35rem; }
+.mini-menu-buscador i { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); color: var(--tinta-2); font-size: .85rem; pointer-events: none; }
+.mini-menu-buscar {
+  width: 100%; padding: .5rem .75rem .5rem 2.1rem; border: 1px solid var(--linea); border-radius: 10px;
+  background: var(--fondo); color: var(--tinta); font-size: 1rem;   /* 16px: el celular no hace zoom */
+}
+.mini-menu-buscar:focus { outline: none; border-color: #F3A56B; background: #fff; box-shadow: 0 0 0 3px rgba(255, 122, 0, .15); }
+.mini-menu-lista { list-style: none; margin: 0; padding: 0; max-height: 264px; overflow-y: auto; overscroll-behavior: contain; }
+.mini-menu-lista li {
+  display: flex; align-items: center; gap: .5rem; padding: .5rem .7rem; border-radius: 9px;
+  color: var(--tinta); font-size: .92rem; cursor: pointer;
+}
+.mini-menu-lista li b { color: var(--naranja-osc); font-weight: 700; }
+.mini-menu-lista li i { margin-left: auto; color: var(--naranja-osc); visibility: hidden; }
+.mini-menu-lista li[aria-selected="true"] { color: var(--naranja-osc); font-weight: 600; }
+.mini-menu-lista li[aria-selected="true"] i { visibility: visible; }
+.mini-menu-lista li.activa { background: #FFF0E2; }
+.mini-menu-vacio { margin: .25rem 0 0; padding: .45rem .7rem; font-size: .82rem; color: var(--tinta-2); }
+.mini-menu-lista:empty + .mini-menu-vacio { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .mini-menu-panel { animation: none; } }

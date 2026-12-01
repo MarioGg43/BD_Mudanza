@@ -8,8 +8,10 @@ Para las direcciones escritas de corrido (los pedidos viejos o la app) se usa el
 búsqueda del mapa (mapa.geocodificar): es de Salta salvo que después de la coma diga otra provincia o
 una ciudad de otra provincia («Mitre 50, Córdoba»). Se mira solo lo que va después de la coma porque
 antes van las calles, y hay calles que se llaman como provincias («Mendoza 300, Salta», «Av. Jujuy 50»)."""
+import json
 import re
 import unicodedata
+from pathlib import Path
 
 SALTA = 'Salta'
 
@@ -86,6 +88,34 @@ def localidad_prolija(localidad, provincia):
     """Si es una localidad de Salta de la lista, escrita como en la lista («el carril» → «El Carril»)."""
     texto = ' '.join((localidad or '').split())
     return _LOCALIDAD.get(_normal(texto), texto) if provincia == SALTA else texto
+
+
+# el listado oficial de localidades (Georef, datos.gob.ar), el mismo que se sugiere en el pedido.
+# Lo arma documentacion/herramientas/localidades_georef.py.
+LISTADO_OFICIAL = Path(__file__).resolve().parent.parent / 'usuarios' / 'static' / 'datos' / 'localidades_ar.json'
+_oficiales = None
+
+
+def es_localidad_oficial(localidad, provincia):
+    """Si es una localidad de esa provincia según el listado oficial. Sirve para no rechazar nombres reales
+    que parecen escritos al azar: «Armstrong» (Santa Fe), «Riacho He-He» (Formosa), «El 49» (Santiago)."""
+    global _oficiales
+    if _oficiales is None:
+        try:
+            datos = json.loads(LISTADO_OFICIAL.read_text(encoding='utf-8'))['localidades']
+        except (OSError, ValueError, KeyError):
+            datos = {}
+        _oficiales = {p: {_normal(n) for n in nombres} for p, nombres in datos.items()}
+    return bool(localidad) and _normal(localidad) in _oficiales.get(provincia, set())
+
+
+def para_revisar(direccion):
+    """La dirección sin la localidad si es una del listado oficial, para revisar que tenga sentido solo lo
+    que escribió la persona (la calle)."""
+    calle, localidad, provincia = partes(direccion)
+    if ',' in (direccion or '') and es_localidad_oficial(localidad, provincia):
+        return ', '.join(x for x in (calle, provincia) if x)
+    return direccion
 
 
 def componer(calle, localidad, provincia):

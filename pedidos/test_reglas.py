@@ -207,10 +207,13 @@ class RegistrarPedidoTest(BaseReglas):
         self.assertContains(r, 'se piden con 2 horas de anticipación')
         # la lista de horas arranca con la menor anticipación (fecha_hora.js esconde las horas anteriores)
         self.assertEqual(r.context['form'].fields['hora_servicio'].widget.attrs['data-anticipacion'], 2)
-        # cada dirección con la provincia de una lista (Salta ya elegida) y las localidades de Salta sugeridas
+        # cada dirección con la provincia de una lista (Salta ya elegida, con el mini menú) y la localidad con
+        # las sugerencias del listado oficial de esa provincia
         self.assertContains(r, '<option value="Salta" selected>Salta</option>', count=2, html=True)
         self.assertContains(r, '<option value="Córdoba">Córdoba</option>', count=2, html=True)
-        self.assertContains(r, 'list="localidadesSalta"', count=2)
+        self.assertContains(r, 'data-mini-menu', count=2)
+        self.assertContains(r, 'data-sugerencias', count=2)
+        self.assertContains(r, 'js/mini_menu.js')
         self.assertContains(r, '<option value="Rosario de Lerma"></option>', html=True)
 
     def test_la_direccion_se_arma_con_sus_tres_partes(self):

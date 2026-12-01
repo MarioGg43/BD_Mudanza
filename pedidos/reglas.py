@@ -193,7 +193,8 @@ def _validar_direcciones(origen, destino, errores):
             errores[campo] = f'Escribí la dirección de {nombre}.'
         elif len(valor) > MAX_DIRECCION:
             errores[campo] = f'La dirección de {nombre} puede tener hasta {MAX_DIRECCION} caracteres.'
-        elif len(valor.strip()) < 5 or not _con_palabras(valor):
+        # una localidad del listado oficial vale aunque parezca escrita al azar («Armstrong», «Riacho He-He»)
+        elif len(valor.strip()) < 5 or not _con_palabras(provincias.para_revisar(valor)):
             errores[campo] = _que_falla(valor, f'la dirección de {nombre}', f'Escribí la dirección de {nombre} con la calle y el número.')
     if origen and destino and origen.lower() == destino.lower():
         errores['destino'] = 'El destino tiene que ser distinto del origen.'
