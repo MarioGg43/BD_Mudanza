@@ -419,6 +419,9 @@ def crear_cliente(datos):
         idRol=Rol.objects.get(nom_rol='Cliente'))
 
 
+PRECIO_MINIMO_PRINCIPAL, PRECIO_MAXIMO = 1000, 100000000
+
+
 class ServicioForm(forms.ModelForm):
     """Los datos del servicio. Sus materiales van aparte: en la pantalla de Django con
     MaterialesServicioFormSet; en la API de React, con ServicioTextoForm."""
@@ -442,8 +445,14 @@ class ServicioForm(forms.ModelForm):
         self.fields['Activo'].widget.attrs['class'] = 'form-check-input'
 
     def clean_Tipo_servicio(self):
-        return validaciones.para_form(validaciones.nombre_de_algo, self.cleaned_data['Tipo_servicio'],
-                                      'nombre del servicio', minimo=3)
+        nombre = validaciones.para_form(validaciones.nombre_de_algo, self.cleaned_data['Tipo_servicio'],
+                                        'nombre del servicio', minimo=3)
+        clave = reglas.clave_objeto(nombre)  # «mudanza LOCAL» o «Mudanzas locales» son la misma «Mudanza local»
+        repetido = next((s for s in Servicio.objects.exclude(pk=self.instance.pk)
+                         if reglas.clave_objeto(s.Tipo_servicio) == clave), None)
+        if repetido:
+            raise forms.ValidationError(f'Ya existe el servicio «{repetido}».')
+        return nombre[:1].upper() + nombre[1:]
 
     def clean(self):
         d = super().clean()
@@ -453,9 +462,12 @@ class ServicioForm(forms.ModelForm):
             self.errors.pop('Duracion_horas', None)
             if d['Precio_base'] < 0:
                 self.add_error('Precio_base', 'El precio no puede ser negativo.')
+            elif d['Precio_base'] > PRECIO_MAXIMO:
+                self.add_error('Precio_base', 'El precio puede ser de hasta $100.000.000.')
         elif d.get('Categoria') == Servicio.PRINCIPAL:
-            if not (d.get('Precio_base') or 0) > 0:
-                self.add_error('Precio_base', 'El precio tiene que ser mayor a 0.')
+            precio = d.get('Precio_base') or 0
+            if not PRECIO_MINIMO_PRINCIPAL <= precio <= PRECIO_MAXIMO:
+                self.add_error('Precio_base', 'El precio de una mudanza o un flete va de $1.000 a $100.000.000.')
             horas = d.get('Duracion_horas')
             if horas is None:
                 self.add_error('Duracion_horas', 'Indicá cuántas horas dura el servicio.')
@@ -593,6 +605,12 @@ class MaterialForm(forms.ModelForm):
         for campo in ('reutilizable', 'Activo'):
             self.fields[campo].widget.attrs['class'] = 'form-check-input'
 
+    def clean_stock_min_material(self):
+        n = self.cleaned_data.get('stock_min_material')
+        if n is not None and not 0 <= n <= 100000:
+            raise forms.ValidationError('El stock mínimo va de 0 a 100.000.')
+        return n
+
     def clean_nom_material(self):
         nombre = validaciones.para_form(validaciones.nombre_de_algo, self.cleaned_data['nom_material'],
                                         'nombre del material', maximo=60)
@@ -641,10 +659,14 @@ class ObjetoForm(forms.ModelForm):
         if nombre.lower() == Objeto.OTRO.lower():
             raise forms.ValidationError('«Otro» ya existe y es fijo.')
         clave = reglas.clave_objeto(nombre)
-        repetido = next((o for o in Objeto.objects.exclude(pk=self.instance.pk)
-                         if reglas.clave_objeto(o.nom_objeto) == clave), None)
+        otros = [o for o in Objeto.objects.exclude(pk=self.instance.pk) if not o.es_otro]
+        repetido = next((o for o in otros if reglas.clave_objeto(o.nom_objeto) == clave), None)
         if repetido:
             raise forms.ValidationError(f'Ya existe «{repetido}» en la lista.')
+        parecido = reglas.parecido_del_catalogo(nombre, otros)
+        if parecido:  # «Eladera» cuando ya está «Heladera»: la lista no se llena de variantes
+            raise forms.ValidationError(f'Se parece a «{parecido}», que ya está en la lista. Si es otra cosa, '
+                                        'escribilo de otra forma.')
         return nombre
 
 

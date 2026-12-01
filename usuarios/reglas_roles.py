@@ -52,6 +52,8 @@ def guardar_rol(rol, nombre, descripcion, codigos, actor):
     errores = {}
     if codigos - CODIGOS_VALIDOS:
         errores['permisos'] = 'Hay permisos que no existen.'
+    elif not codigos:
+        errores['permisos'] = 'Elegí al menos un permiso: un rol sin permisos no puede hacer nada en el sistema.'
     from . import validaciones
     try:
         nombre = validaciones.nombre_de_algo(nombre, 'nombre del rol', minimo=3)

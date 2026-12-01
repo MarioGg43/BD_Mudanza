@@ -286,7 +286,10 @@ def parecido_del_catalogo(texto, objetos):
     if len(escrito) < 3:
         return None
     mejor = None
+    numeros = re.sub(r'\D', '', texto or '')
     for o in objetos:
+        if re.sub(r'\D', '', o.nom_objeto) != numeros:
+            continue  # «Cama 3 plazas» no es un error de tipeo de «Cama 1 plaza»
         de_la_lista = _como_suena(clave_objeto(o.nom_objeto))
         tope = 0 if len(de_la_lista) < 5 else 1 if len(de_la_lista) < 9 else 2
         d = _distancia(escrito, de_la_lista)

@@ -497,7 +497,9 @@ lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar
     const escrito = comoSuena(clave(texto));
     if (escrito.length < 3) return null;
     let mejor = null;
+    const numeros = (texto || '').replace(/\D/g, '');
     lista.forEach((o) => {
+      if (o.nombre.replace(/\D/g, '') !== numeros) return;  // «Cama 3 plazas» no es un error de «Cama 1 plaza»
       const deLaLista = comoSuena(o.clave);
       const tope = deLaLista.length < 5 ? 0 : deLaLista.length < 9 ? 1 : 2;
       const d = distancia(escrito, deLaLista);

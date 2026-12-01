@@ -89,6 +89,7 @@ def dar_de_baja(actor, usuario):
     from pedidos.reglas import tiene_pedidos_activos  # pedidos depende de usuarios
     if tiene_pedidos_activos(idUsuario=usuario):
         raise ErrorUsuario('El usuario tiene pedidos pendientes o confirmados. Anulalos antes de darlo de baja.')
+    _sin_mudanzas_asignadas(usuario, 'darle de baja la cuenta')
     usuario.Activo = False
     usuario.FechaBaja = timezone.now()
     usuario.save()
@@ -117,6 +118,15 @@ def mudanzas_en_suspension(usuario, hasta=None):
     # la de ayer cuenta solo si todavía está en curso (una mudanza larga que empezó ayer)
     return [p for p in mudanzas.distinct().order_by('fecha_servicio', 'hora_servicio')
             if p.fecha_servicio >= hoy or p.en_curso]
+
+
+def _sin_mudanzas_asignadas(usuario, para_que):
+    """Si el empleado tiene mudanzas que todavía no terminaron, hay que pasárselas a otra persona antes."""
+    tiene = mudanzas_en_suspension(usuario)
+    if tiene:
+        lista = ', '.join(f'N° {p.pk} ({p.fecha_servicio:%d/%m})' for p in tiene)
+        raise ErrorUsuario(f'Tiene mudanzas asignadas: {lista}. Asigná a otra persona en esos pedidos y después '
+                           f'podés {para_que}.')
 
 
 def suspender(actor, usuario, hasta=None, motivo=''):
@@ -247,6 +257,7 @@ def cambiar_rol(actor, usuario, id_rol):
     error = error_cruce_cliente(usuario, rol) or error_cambio_rol_gestor(usuario, rol)
     if error:
         raise ErrorUsuario(error)
+    _sin_mudanzas_asignadas(usuario, 'cambiarle el rol')  # un chofer que pasa a ayudante dejaría el camión sin chofer
     usuario.idRol = rol
     usuario.save()
     return anterior

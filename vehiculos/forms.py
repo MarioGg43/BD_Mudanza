@@ -51,8 +51,28 @@ class VehiculoForm(forms.ModelForm):
         self.fields['patente'].widget.attrs.update({'data-validar': 'patente', 'placeholder': 'AB123CD o ABC123'})
         self.fields['marca_modelo'].widget.attrs.update({'data-validar': 'nombre-cosa', 'data-min-letras': 3})
 
+    # Lo que carga y lo que entra en cada tamaño de camión (con margen: la flota de la empresa entra holgada)
+    TAMANOS = {
+        Vehiculo.CHICO: ((100, 2000), (1, 15)),
+        Vehiculo.MEDIANO: ((1500, 5000), (10, 30)),
+        Vehiculo.GRANDE: ((3500, 40000), (20, 100)),
+    }
+
     def clean(self):
         datos = super().clean()
+        tipo, kg, m3 = datos.get('tipo_vehiculo'), datos.get('capacidad_kg'), datos.get('capacidad_m3')
+        if tipo in self.TAMANOS:
+            (kg_min, kg_max), (m3_min, m3_max) = self.TAMANOS[tipo]
+            if kg is not None and not kg_min <= kg <= kg_max:
+                self.add_error('capacidad_kg', f'Un «{tipo}» carga de {kg_min:,} a {kg_max:,} kg. Revisá la carga o '
+                                               'elegí otro tipo de vehículo.'.replace(',', '.'))
+            if m3 is not None and not m3_min <= m3 <= m3_max:
+                self.add_error('capacidad_m3', f'En un «{tipo}» entran de {m3_min} a {m3_max} m³. Revisá el volumen '
+                                               'o elegí otro tipo de vehículo.')
+        km = datos.get('kilometraje')
+        if self.instance.pk and km is not None and self.instance.kilometraje and km < self.instance.kilometraje:
+            self.add_error('kilometraje', f'El kilometraje no puede bajar: el vehículo tenía '
+                                          f'{self.instance.kilometraje:,.0f} km.'.replace(',', '.'))
         if (self.instance.pk and datos.get('estado') and datos['estado'] != 'Disponible'
                 and tiene_pedidos_activos(patente_vehiculo=self.instance.pk)):
             self.add_error('estado', 'Tiene pedidos pendientes o confirmados: no puede dejar de estar disponible.')

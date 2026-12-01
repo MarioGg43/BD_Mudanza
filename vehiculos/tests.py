@@ -116,8 +116,9 @@ class VehiculosTest(TestCase):
     def test_editar_no_cambia_la_patente(self):
         # antes, cambiar la patente creaba un vehículo nuevo y dejaba el viejo
         self.entrar(ADMIN)
+        km = Vehiculo.objects.get(pk='AD-321-JK').kilometraje  # el kilometraje no puede bajar
         r = self.client.post('/vehiculos/editar/AD-321-JK/',
-                             self.datos(patente='ZZ-000-ZZ', marca_modelo='Renault Master 2024'))
+                             self.datos(patente='ZZ-000-ZZ', marca_modelo='Renault Master 2024', kilometraje=str(km)))
         self.assertRedirects(r, '/vehiculos/')
         self.assertEqual(Vehiculo.objects.count(), 4)
         self.assertEqual(Vehiculo.objects.get(pk='AD-321-JK').marca_modelo, 'Renault Master 2024')
