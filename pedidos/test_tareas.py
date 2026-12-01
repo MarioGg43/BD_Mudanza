@@ -100,3 +100,39 @@ class TareasTest(BaseVistas):
         # a las 11 su carga es de 11 a 14 y la otra empieza a las 15: no se cruzan
         reglas.reprogramar(self.manana.pk, admin, self.dia, time(11, 0), 'AD-321-JK', 'Pedido del cliente')
         self.assertTrue(self.manana.personal.filter(idUsuario=self.ayudante).exists())
+
+
+class EquipoMaximoTest(BaseVistas):
+    """El equipo es de hasta 5 personas: el chofer y 4 ayudantes."""
+
+    def setUp(self):
+        self.p = self.pedido_de(self.cliente, dias=3)
+        self.chofer = Usuario.objects.get(DNI=CHOFER)
+        self.ayudantes = [Usuario.objects.create(
+            DNI=42000000 + n, Nombre=f'Ayudante{"ABCDE"[n]}', Apellido='Prueba', Correo=f'ayudante{n}@ejemplo.com',
+            NombreUsuario=f'pruebaa{n}', Clave=hash_password('Usuario123!'), DebeCambiarClave=False,
+            idRol=Rol.objects.get(nom_rol='Ayudante de Carga')) for n in range(5)]
+
+    def test_hasta_cuatro_ayudantes(self):
+        self.assertEqual(reglas.MAX_AYUDANTES, 4)
+        reglas.asignar_personal(self.p.pk, self.chofer.pk, [a.pk for a in self.ayudantes[:4]])
+        with self.assertRaises(reglas.ErrorPedido) as ctx:
+            reglas.asignar_personal(self.p.pk, self.chofer.pk, [a.pk for a in self.ayudantes])
+        self.assertEqual(ctx.exception.errores['ayudantes'], 'El equipo es de hasta 5 personas: el chofer y 4 ayudantes.')
+
+    def test_la_pantalla_lo_dice_y_apaga_el_resto(self):
+        self.entrar(ADMIN)
+        r = self.client.get(f'/pedidos/{self.p.pk}/asignar/')
+        self.assertContains(r, '(opcional, hasta 4: con el chofer, el equipo es de 5)')
+        self.assertContains(r, 'data-max-ayudantes="4"')
+
+    def test_un_solo_boton_para_asignar_en_el_detalle(self):
+        self.entrar(ADMIN)
+        r = self.client.get(f'/pedidos/{self.p.pk}/')
+        self.assertContains(r, 'Asignar personal para confirmar')
+        self.assertContains(r, f'href="/pedidos/{self.p.pk}/asignar/"', count=1)
+        # con el chofer asignado, arriba está «Confirmar» y abajo «Cambiar personal»
+        reglas.asignar_personal(self.p.pk, self.chofer.pk)
+        r = self.client.get(f'/pedidos/{self.p.pk}/')
+        self.assertContains(r, 'Cambiar personal')
+        self.assertContains(r, f'href="/pedidos/{self.p.pk}/asignar/"', count=1)

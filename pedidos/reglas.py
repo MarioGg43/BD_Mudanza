@@ -690,7 +690,7 @@ def filtrar_pedidos(pedidos, desde=None, hasta=None, estado=None, id_servicio=No
 
 # ---------------------------------------------------------------- asignar personal
 ROL_CHOFER, ROL_AYUDANTE = 'Chofer', 'Ayudante de Carga'
-MAX_AYUDANTES = 6
+MAX_AYUDANTES = 4  # con el chofer, el equipo es de hasta 5 personas
 
 
 TAREAS = [t for t, _ in PersonalPedido.TAREAS]
@@ -790,7 +790,8 @@ def asignar_personal(id_pedido, id_chofer, ids_ayudantes=(), tareas=None):
             errores['chofer'] = 'Ese chofer no está libre en ese horario. Elegí otro.'
         ayudantes = []
         if len(ids) > MAX_AYUDANTES:
-            errores['ayudantes'] = f'Se pueden asignar hasta {MAX_AYUDANTES} ayudantes.'
+            errores['ayudantes'] = (f'El equipo es de hasta {MAX_AYUDANTES + 1} personas: el chofer y '
+                                    f'{MAX_AYUDANTES} ayudantes.')
         elif any(tareas.get(i, PersonalPedido.COMPLETA) not in TAREAS for i in ids):
             errores['ayudantes'] = 'Elegí la tarea de cada ayudante: mudanza completa, solo carga o solo descarga.'
         else:

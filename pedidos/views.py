@@ -140,6 +140,9 @@ def detalle(request, id_pedido):
         'chofer': next((x.idUsuario for x in personal if x.Funcion == PersonalPedido.CHOFER), None),
         'ayudantes': [x for x in personal if x.Funcion == PersonalPedido.AYUDANTE],  # con su tarea
         'se_puede_asignar': pedido.estado in Pedido.ACTIVOS and not pedido.ya_empezo,
+        # si falta el chofer de un pendiente, arriba está «Asignar personal para confirmar»: abajo no se repite
+        'asignar_arriba': (pedido.estado == Pedido.PENDIENTE and not pedido.vencido
+                           and not any(x.Funcion == PersonalPedido.CHOFER for x in personal)),
         'puede_gestionar': tiene_permiso(request.usuario, 'PED_GESTIONAR'),
         'es_mio': pedido.idUsuario_id == request.usuario.id_usuario,
         'cliente_puede_cambiar': reglas.cliente_puede_cambiar(pedido),

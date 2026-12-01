@@ -283,6 +283,7 @@ a:hover { color: var(--rojo-osc); }
 .cabecera {
   background: var(--grad); color: #fff; padding: 1rem 0; margin-bottom: 1.5rem;
   box-shadow: 0 10px 24px -16px rgba(120, 30, 0, .7);
+  position: sticky; top: 0; z-index: 1030;   /* queda arriba aunque se baje en la página */
 }
 .cabecera-interior {
   max-width: 1140px; margin: 0 auto; padding: 0 12px;
@@ -430,7 +431,7 @@ input[type="checkbox"].casilla { accent-color: var(--naranja); }
  * Página de inicio de la empresa (vehiculos/inicio.html): portada con
  * carrusel, servicios con fotos, reseñas, galería, mapa y pie con contacto.
  * ===================================================================== */
-.seccion-inicio { margin-bottom: 3.5rem; scroll-margin-top: 1.5rem; }
+.seccion-inicio { margin-bottom: 3.5rem; scroll-margin-top: 6.5rem; } /* que la barra fija no tape el título */
 .portada { border-radius: 22px; overflow: hidden; box-shadow: 0 24px 40px -26px rgba(70, 30, 5, .8); }
 .portada .carousel-item { height: clamp(460px, 70vh, 600px); position: relative; }
 .portada-foto { position: absolute; inset: 0; background-size: cover; background-position: center; }
@@ -1097,4 +1098,33 @@ a.tablero-mini-enlace:focus-visible { outline: 3px solid #fff; outline-offset: 2
   .cierre { flex-wrap: wrap; }
   .cierre form { width: 100%; }
   .cierre form .btn { width: 100%; }
+}
+
+/* ---------- Campos de números sin las flechitas del navegador (no hacen falta: se escribe el número;
+   donde sirve subir y bajar, la pantalla tiene sus propios botones «−» y «+») ---------- */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Asignar personal: cuando ya está el equipo completo, los demás ayudantes quedan en gris */
+.fila-ayudante.agotado { opacity: .5; background: var(--fondo); }
+.fila-ayudante.agotado label { cursor: not-allowed; }
+.aviso-equipo:empty { display: none; }
+
+/* En el celular la barra fija tiene que ocupar poco: el logo más chico y el menú en una sola fila que
+   se desliza de costado (antes eran dos filas y la barra tapaba un quinto de la pantalla) */
+@media (max-width: 575.98px) {
+  .cabecera { padding: .5rem 0; }
+  .cabecera-interior { gap: .35rem; }
+  .cabecera-marca { font-size: 1.05rem; }
+  .cabecera-marca .logo-pastilla img { height: 26px; }
+  .cabecera .menu-marca {
+    flex-wrap: nowrap; width: 100%; overflow-x: auto; gap: 0; font-size: .74rem; letter-spacing: 0;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .cabecera .menu-marca::-webkit-scrollbar { display: none; }
+  .cabecera .menu-marca a { flex: none; white-space: nowrap; padding: .3rem .45rem; }
+  /* visitantes: primero «Ingresar» (en blanco, que se vea) y «Crear cuenta»; las secciones se deslizan */
+  .cabecera .menu-marca a[href$="/login/"] { order: -2; background: #fff; color: var(--rojo-osc); margin-right: .25rem; }
+  .cabecera .menu-marca a[href$="/registro/"] { order: -1; }
 }
