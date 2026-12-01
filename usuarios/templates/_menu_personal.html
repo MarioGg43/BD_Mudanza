@@ -1,0 +1,123 @@
+{% load static %}
+{% comment %}
+  Menú del personal (administrador, chofer, ayudante), arriba de todo y fijo al bajar. Cada sección es un
+  botón: al tocarlo se despliegan sus opciones debajo. Las secciones y las opciones salen de usuarios/menu.py
+  (solo las que el rol tiene permiso de ver); una sección con una sola opción va como enlace directo.
+  A la derecha: los pedidos por confirmar, la campanita y la cuenta. En el celular las secciones se abren
+  con el botón de las tres rayas, una debajo de la otra. Debajo del menú, una barra con dónde está la
+  persona, la fecha y las mudanzas en curso. El cliente sigue con el menú de siempre (_cabecera.html).
+{% endcomment %}
+<header class="menu-personal" id="menuPersonal">
+    <div class="menu-personal-interior">
+        <a href="{% url 'inicio' %}" class="menu-personal-marca">
+            <span class="logo-pastilla"><img src="{% static 'vehiculos/logo.webp' %}" alt="Mudanzas y Fletes Salta"></span>
+            <span class="menu-personal-nombre"><b>Mudanzas y Fletes Salta</b><small>Panel de gestión</small></span>
+        </a>
+
+        <nav class="menu-secciones" id="menuSecciones" aria-label="Menú principal">
+            {% for s in menu_personal %}
+            {% if s.opciones|length == 1 %}
+            {% with o=s.opciones.0 %}
+            <a href="{{ o.url }}" class="menu-directo{% if o.activo %} activo{% endif %}"{% if o.activo %} aria-current="page"{% endif %}>
+                <i class="bi {{ o.icono }}"></i>{{ o.texto }}{% if o.numero %}<span class="menu-numero{% if o.rojo %} rojo{% endif %}">{{ o.numero }}</span>{% endif %}
+            </a>
+            {% endwith %}
+            {% else %}
+            <details class="menu-seccion{% if s.activo %} activo{% endif %}" data-seccion="{{ s.clave }}">
+                <summary>{{ s.nombre }}{% if s.numero %}<span class="menu-numero{% if s.rojo %} rojo{% endif %}">{{ s.numero }}</span>{% endif %}<i class="bi bi-chevron-down menu-flecha"></i></summary>
+                <div class="menu-desplegable">
+                    {% for o in s.opciones %}
+                    <a href="{{ o.url }}"{% if o.activo %} class="activo" aria-current="page"{% endif %}>
+                        <i class="bi {{ o.icono }}"></i><span>{{ o.texto }}</span>{% if o.numero %}<span class="menu-numero{% if o.rojo %} rojo{% endif %}">{{ o.numero }}</span>{% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
+            {% endfor %}
+        </nav>
+
+        <div class="menu-personal-derecha">
+            {% if 'PED_GESTIONAR' in permisos %}
+            <a href="{% url 'pedidos_lista' %}?estado=Pendiente" class="menu-por-confirmar" title="Pedidos por confirmar">
+                <i class="bi bi-clipboard-check"></i><span class="menu-texto-ancho">Por confirmar</span><b>{{ pedidos_pendientes }}</b>
+            </a>
+            {% endif %}
+            <a href="{% url 'notificaciones_bandeja' %}" data-campanita class="menu-icono"
+               aria-label="Notificaciones{% if notificaciones_sin_leer %}: {{ notificaciones_sin_leer }} sin leer{% endif %}">
+                <i class="bi bi-bell{% if notificaciones_sin_leer %}-fill{% endif %}"></i>{% if notificaciones_sin_leer %}<span class="campana-numero">{% if notificaciones_sin_leer > 99 %}99+{% else %}{{ notificaciones_sin_leer }}{% endif %}</span>{% endif %}
+            </a>
+            <details class="menu-seccion menu-cuenta">
+                <summary aria-label="Mi cuenta: {{ usuario_sesion.Nombre }} {{ usuario_sesion.Apellido }}">
+                    <span class="menu-avatar" aria-hidden="true">{{ usuario_sesion.Nombre|first|upper }}</span><span class="menu-texto-ancho">{{ usuario_sesion.Nombre }}</span><i class="bi bi-chevron-down menu-flecha"></i>
+                </summary>
+                <div class="menu-desplegable a-la-derecha">
+                    <div class="menu-cuenta-datos"><b>{{ usuario_sesion.Nombre }} {{ usuario_sesion.Apellido }}</b><small>{{ usuario_sesion.idRol.nom_rol }}</small></div>
+                    <a href="{% url 'mi_cuenta' %}"{% if request.resolver_match.url_name == 'mi_cuenta' %} class="activo" aria-current="page"{% endif %}><i class="bi bi-person-circle"></i><span>Mi cuenta</span></a>
+                    <a href="{% url 'logout' %}"><i class="bi bi-box-arrow-right"></i><span>Salir</span></a>
+                </div>
+            </details>
+            <button type="button" class="menu-icono solo-celular" id="abrirMenu" aria-controls="menuSecciones" aria-expanded="false" aria-label="Abrir el menú">
+                <i class="bi bi-list"></i>
+            </button>
+        </div>
+    </div>
+</header>
+
+<div class="barra-superior">
+    <div class="barra-titulo">
+        <b>{{ ubicacion.titulo }}</b>
+        <small>{{ ubicacion.seccion }} <i class="bi bi-chevron-right"></i> {{ ubicacion.titulo }}</small>
+    </div>
+    <div class="barra-derecha">
+        <span class="barra-fecha"><i class="bi bi-clock" style="margin-right:.35rem"></i>{% now "D j \d\e M, H:i" as ahora_texto %}{{ ahora_texto|lower }}</span>
+        {% if 'PED_GESTIONAR' in permisos %}
+        <a href="{% url 'pedidos_lista' %}" class="barra-estado{% if mudanzas_en_curso %} activo{% endif %}" title="Mudanzas en curso ahora">
+            <span class="punto-vivo"></span>{% if mudanzas_en_curso %}{{ mudanzas_en_curso }} en curso{% else %}Sin mudanzas en curso{% endif %}
+        </a>
+        {% endif %}
+    </div>
+</div>
+<script>
+(function () {
+  const cabecera = document.getElementById('menuPersonal');
+  const panel = document.getElementById('menuSecciones');
+  const boton = document.getElementById('abrirMenu');
+  const desplegables = [...cabecera.querySelectorAll('details.menu-seccion')];
+  const enCelular = () => window.matchMedia('(max-width: 991.98px)').matches;
+
+  // en la computadora se ve un desplegable a la vez: al abrir uno se cierran los demás
+  desplegables.forEach((d) => d.addEventListener('toggle', () => {
+    if (!d.open) return;
+    desplegables.forEach((otro) => {
+      // en el celular las secciones del panel se pueden abrir varias, una debajo de la otra
+      const ambosEnPanel = enCelular() && panel.contains(d) && panel.contains(otro);
+      if (otro !== d && !ambosEnPanel) otro.open = false;
+    });
+  }));
+
+  function cerrarTodo() {
+    desplegables.forEach((d) => { d.open = false; });
+    abrirPanel(false);
+  }
+  function abrirPanel(abierto) {
+    cabecera.classList.toggle('abierto', abierto);
+    boton.setAttribute('aria-expanded', abierto);
+    boton.querySelector('i').className = abierto ? 'bi bi-x-lg' : 'bi bi-list';
+    // al abrirlo, la sección de la pantalla actual ya aparece desplegada
+    if (abierto) panel.querySelectorAll('details.menu-seccion.activo').forEach((d) => { d.open = true; });
+  }
+  boton.addEventListener('click', () => abrirPanel(!cabecera.classList.contains('abierto')));
+
+  // un toque afuera o la tecla Escape cierran lo que esté abierto
+  document.addEventListener('click', (e) => { if (!cabecera.contains(e.target)) cerrarTodo(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const abierto = desplegables.find((d) => d.open && !(enCelular() && panel.contains(d)));
+    if (abierto) { abierto.open = false; abierto.querySelector('summary').focus(); return; }
+    if (cabecera.classList.contains('abierto')) { abrirPanel(false); boton.focus(); }
+  });
+  // si se agranda la ventana con el panel abierto, se vuelve al menú de la computadora
+  window.matchMedia('(max-width: 991.98px)').addEventListener('change', cerrarTodo);
+})();
+</script>

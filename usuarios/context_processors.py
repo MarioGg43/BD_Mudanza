@@ -14,13 +14,19 @@ def seguridad(request):
         # el número al lado de «Pedidos» en el menú lateral: los que esperan que la empresa confirme
         pendientes = Pedido.objects.filter(filtro_por_venir(), estado=Pedido.PENDIENTE).count()
         en_curso = Pedido.objects.filter(estado=Pedido.CONFIRMADO, inicio_real__isnull=False, fin_real__isnull=True).count()
+    # el número al lado de «Materiales»: los que quedaron por debajo del mínimo
+    bajos = _materiales_bajos() if 'MAT_GESTIONAR' in permisos else 0
+    # el personal (quien no pide mudanzas) usa el menú de secciones desplegables; el cliente, el de siempre
+    menu = None
+    if usuario and 'PED_REGISTRAR' not in permisos:
+        from notificaciones.context_processors import contar
+        from .menu import secciones
+        vista = getattr(getattr(request, 'resolver_match', None), 'url_name', None)
+        menu = secciones(permisos, request.path, vista, {'notificaciones': contar(request, usuario),
+                                                         'pedidos': pendientes, 'materiales': bajos})
     return {'usuario_sesion': usuario, 'permisos': permisos, 'recordatorio_finalizar': recordatorio,
-            # el personal (quien no pide mudanzas) usa el menú lateral; el cliente, el de arriba
-            'menu_lateral': bool(usuario) and 'PED_REGISTRAR' not in permisos,
-            'pedidos_pendientes': pendientes, 'mudanzas_en_curso': en_curso,
-            'ubicacion': ubicacion(request.path),
-            # el número al lado de «Materiales»: los que quedaron por debajo del mínimo
-            'materiales_bajos': _materiales_bajos() if 'MAT_GESTIONAR' in permisos else 0}
+            'menu_personal': menu, 'pedidos_pendientes': pendientes, 'mudanzas_en_curso': en_curso,
+            'ubicacion': ubicacion(request.path), 'materiales_bajos': bajos}
 
 
 def _materiales_bajos():
@@ -28,7 +34,7 @@ def _materiales_bajos():
     return bajo_minimo().count()
 
 
-# Dónde está la persona, para la barra de arriba del menú lateral: «Operación › Pedidos»
+# Dónde está la persona, para la barra debajo del menú: «Operación › Pedidos»
 UBICACIONES = [
     ('/tablero/', 'Principal', 'Tablero'), ('/notificaciones/configuracion/', 'Seguridad', 'Umbrales de alertas'),
     ('/notificaciones/', 'Principal', 'Notificaciones'), ('/pedidos/', 'Operación', 'Pedidos'),

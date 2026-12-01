@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/marca.css?v=37">
+  <link rel="stylesheet" href="/static/css/marca.css?v=38">
   {# un solo juego de íconos en todo el sistema: Bootstrap Icons #}
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
   {% block extra_head %}{% endblock %}
@@ -16,7 +16,7 @@
   del CDN ponía sus estilos, para que las prioridades frente a marca.css sean las mismas.{% endcomment %}
   <link rel="stylesheet" href="/static/css/tailwind.min.css?v=1">
 </head>
-<body class="flex flex-col min-h-screen{% if menu_lateral %} con-lateral{% endif %}">
+<body class="flex flex-col min-h-screen">
   {% if messages %}
   {# avisos de lo que se acaba de hacer («Guardado», «Empezaron la mudanza»...): arriba a la derecha y se van solos #}
   <div id="avisos" class="flex flex-col gap-2"

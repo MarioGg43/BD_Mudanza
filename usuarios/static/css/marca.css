@@ -658,100 +658,150 @@ input[data-calendario] + .form-control[readonly] { background-color: #fff; curso
 .notificacion.sin-leer { border-left: 4px solid var(--naranja-osc); }
 
 /* =====================================================================
- * Menú lateral del personal (_lateral.html) y barra de arriba
+ * Menú del personal (_menu_personal.html): arriba y fijo al bajar. Cada sección
+ * es un botón; al tocarlo se despliegan sus opciones debajo.
  * ===================================================================== */
-:root { --ancho-lateral: 264px; --lateral-fondo: #C9440B; --lateral-fondo-2: #b8360b; }
-body.con-lateral { padding-left: var(--ancho-lateral); }
-.lateral {
-  position: fixed; inset: 0 auto 0 0; width: var(--ancho-lateral); z-index: 1040;
-  display: flex; flex-direction: column; gap: .75rem; padding: 1rem .85rem;
-  background: linear-gradient(180deg, var(--lateral-fondo) 0%, var(--lateral-fondo-2) 100%);
-  color: rgba(255, 255, 255, .78); overflow-y: auto; scrollbar-width: thin;
-  box-shadow: 6px 0 24px -16px rgba(0, 0, 0, .6);
+.menu-personal {
+  position: sticky; top: 0; z-index: 1040; background: var(--grad); color: #fff;
+  box-shadow: 0 10px 24px -16px rgba(120, 30, 0, .7);
 }
-.lateral a { color: inherit; text-decoration: none; }
-.lateral-marca { display: flex; align-items: center; gap: .6rem; padding: .25rem .35rem .5rem; color: #fff !important; }
-.lateral-marca .logo-pastilla img { height: 26px; }
-.lateral-marca b { display: block; font-size: .95rem; line-height: 1.2; }
-.lateral-marca small { display: block; font-size: .72rem; color: rgba(255, 255, 255, .6); }
-.lateral-accion {
-  display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border-radius: 14px;
-  background: var(--grad); color: #fff !important; font-weight: 600; font-size: .9rem;
-  box-shadow: 0 10px 22px -12px rgba(225, 14, 14, .8);
-}
-.lateral-accion span { flex: 1; }
-.lateral-accion b { background: rgba(255, 255, 255, .25); border-radius: 999px; padding: 0 .55rem; font-size: .8rem; }
-.lateral-accion:hover { filter: brightness(1.06); }
-.lateral-menu { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.lateral-seccion {
-  margin: .9rem .6rem .3rem; font-size: .68rem; font-weight: 700; letter-spacing: .08em;
-  text-transform: uppercase; color: #ffb27a;
-}
-.lateral-menu a {
-  display: flex; align-items: center; gap: .7rem; padding: .55rem .7rem; border-radius: 10px;
-  font-size: .9rem; font-weight: 500; position: relative; transition: background-color .15s;
-}
-.lateral-menu a i { font-size: 1.05rem; width: 1.2rem; text-align: center; opacity: .9; }
-.lateral-menu a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.lateral-menu a.activo {
-  background: linear-gradient(90deg, rgba(255, 122, 0, .32), rgba(255, 122, 0, .1)); color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 140, 50, .35);
-}
-.lateral-menu a.activo::before {
-  content: ''; position: absolute; left: -.85rem; top: 22%; bottom: 22%; width: 4px; border-radius: 0 4px 4px 0;
-  background: #FF7A00;
-}
-.lateral-numero {
-  margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px;
-  background: #ffc247; color: #2a170e; font-size: .72rem; font-weight: 700; line-height: 20px; text-align: center;
-}
-.lateral-numero.rojo { background: #e8473a; color: #fff; }
-.lateral-usuario {
-  display: flex; align-items: center; gap: .6rem; padding: .6rem; border-radius: 14px;
-  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08);
-}
-.lateral-avatar {
-  flex: 0 0 34px; height: 34px; border-radius: 10px; display: inline-grid; place-items: center;
-  background: var(--grad); color: #fff; font-weight: 700;
-}
-.lateral-avatar.chico { flex-basis: 28px; width: 28px; height: 28px; border-radius: 8px; font-size: .85rem; }
-.lateral-usuario-datos { flex: 1; min-width: 0; }
-.lateral-usuario-datos b, .lateral-usuario-datos small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lateral-usuario-datos b { color: #fff; font-size: .85rem; }
-.lateral-usuario-datos small { font-size: .72rem; color: rgba(255, 255, 255, .6); }
-.lateral-salir { padding: .35rem .45rem; border-radius: 8px; font-size: 1.1rem; }
-.lateral-salir:hover { background: rgba(255, 255, 255, .1); color: #fff; }
-.lateral a:focus-visible, .lateral-accion:focus-visible { outline: 2px solid #ffb27a; outline-offset: 2px; }
+.menu-personal-interior { display: flex; align-items: center; gap: 1rem; min-height: 64px; padding: .5rem 1.5rem; }
+.menu-personal a { text-decoration: none; }
+.menu-personal-marca { display: flex; align-items: center; gap: .6rem; flex: none; color: #fff; }
+.menu-personal-marca:hover { color: #fff; }
+.menu-personal-marca .logo-pastilla img { height: 28px; }
+.menu-personal-nombre b { display: block; font-size: .95rem; line-height: 1.15; }
+.menu-personal-nombre small { display: block; font-size: .72rem; color: rgba(255, 255, 255, .78); }
 
+/* las secciones */
+.menu-secciones { display: flex; align-items: center; gap: .2rem; flex: 1; min-width: 0; }
+.menu-seccion { position: relative; }
+.menu-seccion > summary { list-style: none; cursor: pointer; user-select: none; }
+.menu-seccion > summary::-webkit-details-marker { display: none; }
+.menu-secciones > .menu-seccion > summary, .menu-directo {
+  display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .8rem; border-radius: 999px;
+  color: #fff; font-size: .875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em;
+  white-space: nowrap; transition: background-color .15s;
+}
+.menu-directo i { font-size: 1rem; }
+.menu-secciones > .menu-seccion > summary:hover, .menu-directo:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+.menu-secciones > .menu-seccion[open] > summary { background: rgba(255, 255, 255, .26); }
+/* la sección donde está la persona: subrayada, como en el menú del cliente */
+.menu-secciones > .menu-seccion.activo > summary, .menu-directo.activo {
+  background: rgba(255, 255, 255, .2); text-decoration: underline; text-underline-offset: 5px;
+}
+.menu-flecha { font-size: .7rem; transition: transform .15s; }
+.menu-seccion[open] > summary .menu-flecha { transform: rotate(180deg); }
+.menu-numero {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #ffc247; color: #2a170e;
+  font-size: .72rem; font-weight: 700; line-height: 20px; text-align: center; letter-spacing: 0;
+  text-decoration: none; display: inline-block;
+}
+.menu-numero.rojo { background: #fff; color: var(--rojo-osc); }
+
+/* lo que se despliega debajo de cada sección */
+.menu-desplegable {
+  position: absolute; top: calc(100% + 10px); left: 0; z-index: 1050; min-width: 240px; padding: .4rem;
+  display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid var(--linea);
+  border-radius: 14px; box-shadow: 0 18px 45px -12px rgba(60, 20, 0, .35); animation: menu-baja .14s ease-out;
+}
+.menu-desplegable.a-la-derecha { left: auto; right: 0; }
+@keyframes menu-baja { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.menu-desplegable a {
+  display: flex; align-items: center; gap: .7rem; padding: .6rem .75rem; border-radius: 10px;
+  color: var(--tinta); font-size: .92rem; font-weight: 500; white-space: nowrap;
+}
+.menu-desplegable a i { width: 1.2rem; text-align: center; font-size: 1.05rem; color: var(--naranja-osc); }
+.menu-desplegable a:hover { background: #FFF3E8; color: var(--tinta); }
+.menu-desplegable a.activo { background: #FFE9D6; color: var(--naranja-osc); font-weight: 600; }
+.menu-desplegable .menu-numero { margin-left: auto; }
+.menu-desplegable .menu-numero.rojo { background: #e8473a; color: #fff; }
+.menu-cuenta-datos { padding: .45rem .75rem .6rem; margin-bottom: .2rem; border-bottom: 1px solid var(--linea); }
+.menu-cuenta-datos b, .menu-cuenta-datos small { display: block; white-space: nowrap; }
+.menu-cuenta-datos b { color: var(--tinta); font-size: .9rem; }
+.menu-cuenta-datos small { color: var(--tinta-2); font-size: .78rem; }
+
+/* a la derecha: pedidos por confirmar, campanita y cuenta */
+.menu-personal-derecha { margin-left: auto; display: flex; align-items: center; gap: .5rem; flex: none; }
+.menu-por-confirmar {
+  display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .4rem .35rem .8rem; border-radius: 999px;
+  background: #fff; color: var(--naranja-osc); font-size: .85rem; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 6px 14px -8px rgba(90, 20, 0, .6);
+}
+.menu-por-confirmar:hover { color: var(--rojo-osc); }
+.menu-por-confirmar b {
+  min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; background: var(--grad); color: #fff;
+  font-size: .78rem; line-height: 26px; text-align: center;
+}
+.menu-icono {
+  position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  border: 0; background: rgba(255, 255, 255, .14); color: #fff; font-size: 1.15rem; cursor: pointer;
+}
+.menu-icono:hover { background: rgba(255, 255, 255, .26); color: #fff; }
+.campana-numero {
+  position: absolute; top: -5px; right: -5px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
+  background: #fff; color: var(--rojo-osc); font-size: .68rem; font-weight: 700; line-height: 19px; text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+.menu-cuenta > summary {
+  display: inline-flex; align-items: center; gap: .45rem; padding: .25rem .6rem .25rem .3rem; border-radius: 12px;
+  background: rgba(255, 255, 255, .14); color: #fff; font-size: .9rem; font-weight: 600; white-space: nowrap;
+}
+.menu-cuenta > summary:hover, .menu-cuenta[open] > summary { background: rgba(255, 255, 255, .26); }
+.menu-avatar {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+  background: #fff; color: var(--naranja-osc); font-size: .9rem; font-weight: 700;
+}
+.menu-personal summary:focus-visible, .menu-personal-interior > a:focus-visible, .menu-directo:focus-visible,
+.menu-personal-derecha > a:focus-visible, .menu-personal button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.menu-desplegable a:focus-visible { outline: 2px solid var(--naranja-osc); outline-offset: -2px; }
+
+/* la barra de debajo del menú: dónde está la persona, la fecha y las mudanzas en curso */
 .barra-superior {
-  position: sticky; top: 0; z-index: 1030; display: flex; align-items: center; gap: .75rem;
-  padding: .65rem 1.5rem; margin-bottom: 1.5rem; background: rgba(250, 246, 243, .92);
-  backdrop-filter: blur(8px); border-bottom: 1px solid var(--linea);
+  display: flex; align-items: center; gap: .75rem; padding: .65rem 1.5rem; margin-bottom: 1.5rem;
+  background: rgba(250, 246, 243, .92); border-bottom: 1px solid var(--linea);
 }
 .barra-fecha { font-size: .85rem; color: var(--tinta-2); border: 1px solid var(--linea); border-radius: 999px; padding: .3rem .8rem; background: #fff; }
 .barra-derecha { margin-left: auto; display: flex; align-items: center; gap: .5rem; }
-.barra-boton {
-  position: relative; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
-  border: 1px solid var(--linea); background: #fff; color: var(--tinta); font-size: 1.1rem; text-decoration: none;
-}
-.barra-boton:hover { color: var(--naranja-osc); border-color: #F8D9BC; }
-.barra-numero {
-  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
-  background: #e8473a; color: #fff; font-size: .66rem; font-weight: 700; line-height: 18px; text-align: center;
-}
-.barra-usuario { display: flex; align-items: center; gap: .45rem; padding: .25rem .6rem .25rem .3rem; border-radius: 10px;
-  border: 1px solid var(--linea); background: #fff; color: var(--tinta); text-decoration: none; font-weight: 600; font-size: .9rem; }
-.lateral-fondo { position: fixed; inset: 0; background: rgba(20, 10, 5, .45); z-index: 1035; }
 
+/* computadoras chicas: primero se esconde el nombre de la empresa y después los textos de la derecha */
+@media (max-width: 1279.98px) { .menu-personal-nombre { display: none; } }
+@media (max-width: 1199.98px) {
+  .menu-texto-ancho { display: none; }
+  .menu-por-confirmar { padding-left: .65rem; }
+}
+/* celular y tablet: las secciones se abren con las tres rayas, una debajo de la otra */
 @media (max-width: 991.98px) {
-  body.con-lateral { padding-left: 0; }
-  .lateral { transform: translateX(-100%); transition: transform .2s ease; }
-  .lateral.abierto { transform: none; }
+  .menu-personal-interior { min-height: 58px; padding: .45rem 1rem; gap: .6rem; }
+  .menu-personal-nombre { display: block; }
+  .menu-secciones {
+    display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch;
+    gap: 0; padding: .4rem 1rem 1rem; background: #fff; max-height: calc(100vh - 58px); overflow-y: auto;
+    box-shadow: 0 22px 30px -18px rgba(60, 20, 0, .5);
+  }
+  .menu-personal.abierto .menu-secciones { display: flex; }
+  .menu-secciones > .menu-seccion > summary, .menu-directo {
+    display: flex; width: 100%; padding: .8rem .5rem; border-radius: 0; border-bottom: 1px solid var(--linea);
+    color: var(--tinta); font-size: .8rem; letter-spacing: .06em;
+  }
+  .menu-secciones > .menu-seccion > summary:hover, .menu-directo:hover { background: #FFF8F2; color: var(--tinta); }
+  .menu-secciones > .menu-seccion[open] > summary, .menu-secciones > .menu-seccion.activo > summary, .menu-directo.activo {
+    background: transparent; color: var(--naranja-osc); text-decoration: none;
+  }
+  .menu-directo i { color: var(--naranja-osc); }
+  .menu-secciones .menu-flecha { margin-left: auto; }
+  .menu-secciones .menu-numero { margin-left: auto; }
+  .menu-secciones .menu-numero + .menu-flecha { margin-left: .5rem; }
+  .menu-secciones .menu-numero.rojo { background: #e8473a; color: #fff; }
+  .menu-secciones .menu-desplegable {
+    position: static; min-width: 0; padding: .3rem 0 .5rem .25rem; border: 0; border-radius: 0; box-shadow: none; animation: none;
+  }
   .barra-superior { padding: .6rem 1rem; }
   .barra-fecha { font-size: .78rem; }
 }
+@media (max-width: 575.98px) { .menu-personal-nombre { display: none; } }
 @media (max-width: 420px) { .barra-fecha { display: none; } }
-@media (prefers-reduced-motion: reduce) { .lateral { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-desplegable { animation: none; } .menu-flecha { transition: none; } }
 .solo-celular { display: none !important; }
 @media (max-width: 991.98px) { .solo-celular { display: inline-grid !important; } }
 @media (max-width: 575.98px) { .solo-ancho { display: none; } }
@@ -819,7 +869,7 @@ body.con-lateral { padding-left: var(--ancho-lateral); }
   .tarjeta-kpi > b { font-size: 1.45rem; }
 }
 
-/* ---- barra de arriba: dónde estoy y el estado en vivo ---- */
+/* ---- barra de debajo del menú: dónde estoy y el estado en vivo ---- */
 .barra-titulo { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 .barra-titulo b { font-size: 1.05rem; color: var(--tinta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .barra-titulo small { font-size: .74rem; color: var(--tinta-2); }
@@ -831,17 +881,6 @@ body.con-lateral { padding-left: var(--ancho-lateral); }
 .barra-estado.activo .punto-vivo { background: #0ca30c; box-shadow: 0 0 0 0 rgba(12, 163, 12, .5); animation: latido 1.8s infinite; }
 @keyframes latido { 70% { box-shadow: 0 0 0 7px rgba(12, 163, 12, 0); } 100% { box-shadow: 0 0 0 0 rgba(12, 163, 12, 0); } }
 @media (max-width: 767.98px) { .barra-fecha, .barra-estado { display: none; } }
-
-/* ---- secciones del menú que se pliegan ---- */
-.lateral-grupo summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
-  border-radius: 8px; padding-right: .3rem; }
-.lateral-grupo summary::-webkit-details-marker { display: none; }
-.lateral-grupo summary i { font-size: .7rem; transition: transform .15s; color: rgba(255, 178, 122, .8); }
-.lateral-grupo:not([open]) summary i { transform: rotate(-90deg); }
-.lateral-grupo summary:hover { color: #ffd2ad; }
-.lateral-grupo summary:focus-visible { outline: 2px solid #ffb27a; outline-offset: 2px; }
-.lateral-grupo { display: flex; flex-direction: column; gap: 2px; }
-.lateral-grupo > a { display: flex; }
 
 /* ---- íconos de mudanza alrededor del camión del saludo ---- */
 .tablero-dibujo { position: relative; }
@@ -920,23 +959,6 @@ a.aviso-tarjeta:hover { transform: translateY(-2px); box-shadow: 0 12px 24px -18
 .materiales-mudanza { list-style: none; padding: 0; margin: .25rem 0 0; display: flex; flex-wrap: wrap; gap: .35rem; }
 .materiales-mudanza li { padding: .15rem .55rem; border-radius: 99px; background: rgba(0,0,0,.04); }
 .materiales-mudanza li.falta { background: #fdecec; color: #c62f35; font-weight: 600; }
-
-/* ---- menú lateral naranja (color de la marca): lo que sobre el fondo oscuro era naranja pasa a blanco ---- */
-.lateral { color: rgba(255, 255, 255, .92); box-shadow: 6px 0 24px -16px rgba(120, 30, 0, .8); }
-.lateral-marca small, .lateral-usuario-datos small { color: rgba(255, 255, 255, .78); }
-.lateral-accion { background: #fff; color: #c2410c !important; box-shadow: 0 10px 22px -14px rgba(90, 20, 0, .9); }
-.lateral-accion b { background: #c2410c; color: #fff; }
-.lateral-seccion, .lateral-grupo summary i { color: rgba(255, 255, 255, .72); }
-.lateral-grupo summary:hover { color: #fff; }
-.lateral-grupo summary:focus-visible { outline-color: #fff; }
-.lateral-menu a:hover { background: rgba(255, 255, 255, .14); }
-.lateral-menu a.activo { background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
-.lateral-menu a.activo::before { background: #fff; }
-.lateral-numero { background: #fff; color: #c2410c; }
-.lateral-numero.rojo { background: #7f1d1d; color: #fff; }
-.lateral-usuario { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .22); }
-.lateral-avatar { background: #fff; color: #c2410c; }
-.lateral-salir:hover { background: rgba(255, 255, 255, .18); }
 
 /* ---- «¿Es acá?»: dónde quedó cada dirección del pedido (elegir_direccion.js) ---- */
 .ubicacion-previa:not([hidden]) { display: flex; gap: .75rem; align-items: center; margin-top: .5rem; padding: .5rem;

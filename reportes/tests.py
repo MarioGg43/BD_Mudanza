@@ -198,18 +198,23 @@ class TableroYMenuLateralTest(BaseReportes):
             self.entrar(dni)
             self.assertEqual(self.client.get('/tablero/').status_code, 403)
 
-    def test_menu_lateral_para_el_personal_y_de_arriba_para_el_cliente(self):
+    def test_menu_de_secciones_para_el_personal_y_el_de_siempre_para_el_cliente(self):
         self.entrar(ADMIN)
         r = self.client.get('/pedidos/')
-        self.assertContains(r, 'class="lateral"')
-        self.assertContains(r, 'body class="con-lateral"')
+        self.assertContains(r, 'class="menu-personal"')
+        # cada sección se despliega con sus opciones; la de la pantalla actual queda marcada
+        self.assertContains(r, 'class="menu-seccion activo" data-seccion="operacion"')
+        self.assertContains(r, 'data-seccion="catalogo"')
         self.assertContains(r, 'href="/tablero/"')
+        self.assertNotContains(r, 'con-lateral')
         self.entrar(CHOFER)
         r = self.client.get('/portal/')
-        self.assertContains(r, 'class="lateral"')
+        self.assertContains(r, 'class="menu-personal"')
+        self.assertContains(r, 'class="menu-directo')                  # una sección de una sola opción: enlace directo
         self.assertNotContains(r, 'href="/tablero/"')                 # el chofer no ve el tablero
         self.assertNotContains(r, 'href="/panel/"')
+        self.assertNotContains(r, 'data-seccion="catalogo"')
         self.entrar(CLIENTE)
         r = self.client.get('/pedidos/')
-        self.assertNotContains(r, 'class="lateral"')
+        self.assertNotContains(r, 'class="menu-personal"')
         self.assertContains(r, 'class="cabecera"')
