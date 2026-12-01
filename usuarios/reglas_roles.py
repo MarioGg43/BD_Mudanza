@@ -70,6 +70,8 @@ def guardar_rol(rol, nombre, descripcion, codigos, actor):
                                'registrar, consultar, anular y emitir el comprobante.')
     if descripcion and len(descripcion) > 100:
         errores['descripcion'] = 'La descripción puede tener hasta 100 caracteres.'
+    elif descripcion and validaciones.sin_sentido(descripcion):
+        errores['descripcion'] = validaciones.mensaje_sin_sentido(descripcion, 'la descripción')
     if rol and 'ROL_GESTIONAR' not in codigos and rol.permisos.filter(nom_permiso='ROL_GESTIONAR').exists():
         if actor.idRol_id == rol.pk:
             errores['permisos'] = 'No podés quitarte el permiso de gestionar roles.'

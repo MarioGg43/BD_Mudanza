@@ -120,8 +120,12 @@
               data-confirmar="¿Guardar el recargo?" data-confirmar-detalle="Se suma al total del pedido y el cliente lo ve en su pedido y en el comprobante." data-confirmar-boton="Sí, guardarlo">
             {% csrf_token %}
             <div class="col-sm-4">
-                <label for="montoRecargo" class="form-label small fw-semibold">Recargo ($)</label>
-                <input type="number" min="0" step="1" class="form-control" id="montoRecargo" name="monto" value="{{ pedido.recargo|floatformat:'0' }}">
+                <label for="montoRecargo" class="form-label small fw-semibold">Recargo</label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input type="text" inputmode="numeric" autocomplete="off" maxlength="11" class="form-control" id="montoRecargo" name="monto"
+                           value="{% if pedido.recargo %}{{ pedido.recargo|floatformat:'0g' }}{% endif %}" placeholder="Ej.: 20.000" data-pesos>
+                </div>
             </div>
             <div class="col-sm-8">
                 <label for="motivoRecargo" class="form-label small fw-semibold">Motivo (si hay recargo)</label>
@@ -133,7 +137,7 @@
                 <button class="btn btn-primary btn-sm fw-semibold ms-auto">Guardar el recargo</button>
             </div>
         </form>
-        <p class="small text-muted mt-2 mb-0">Con 0 se saca. El total se recalcula solo.</p>
+        <p class="small text-muted mt-2 mb-0">Para sacarlo, dejá el monto vacío. El total se recalcula solo.</p>
     </div>
     <script>
     document.querySelectorAll('[data-motivo-recargo]').forEach((b) => b.addEventListener('click', () => {

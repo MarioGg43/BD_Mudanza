@@ -86,6 +86,9 @@ def registrar_ingreso(material, cantidad, usuario, observacion=''):
     if not isinstance(cantidad, int) or not 1 <= cantidad <= 100000:
         raise ErrorMaterial('La cantidad tiene que ser un número entero de 1 a 100.000.')
     with transaction.atomic():
+        from usuarios.validaciones import mensaje_sin_sentido
+        if observacion and mensaje_sin_sentido(observacion, 'la observación'):
+            raise ErrorMaterial(mensaje_sin_sentido(observacion, 'la observación'))
         return _mover(material, Mov.INGRESO, cantidad, usuario, observacion=observacion or 'Compra')
 
 
@@ -96,9 +99,11 @@ def registrar_ajuste(material, cantidad, usuario, motivo):
         raise ErrorMaterial('Indicá cuánto suma (número positivo) o cuánto resta (negativo).')
     if len(motivo) < 5:
         raise ErrorMaterial('Contá el motivo del ajuste (al menos 5 caracteres).')
-    from usuarios.validaciones import letras, repite_letras
+    from usuarios.validaciones import letras, mensaje_sin_sentido, repite_letras
     if letras(motivo) < 3 or repite_letras(motivo, 4):
         raise ErrorMaterial('Escribí el motivo del ajuste con palabras (al menos 3 letras).')
+    if mensaje_sin_sentido(motivo, 'el motivo'):
+        raise ErrorMaterial(mensaje_sin_sentido(motivo, 'el motivo'))
     if material.stock_material + cantidad < 0:
         raise ErrorMaterial(f'No se pueden restar {-cantidad}: hay {material.stock_material} en stock.')
     with transaction.atomic():

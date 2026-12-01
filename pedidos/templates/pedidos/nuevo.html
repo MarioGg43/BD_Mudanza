@@ -222,6 +222,7 @@ lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar
             <li data-regla="objeto"></li>
             <li data-regla="repetido"></li>
             <li data-regla="cantidad"></li>
+            <li data-regla="detalle" hidden></li>
           </ul>
         </section>
       </div>
@@ -794,6 +795,11 @@ lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar
         ok = marcar('objeto', 'mal', '«' + escrito + '» se parece a «' + quisoDecir.nombre + '», que ya está en la lista. '
           + 'Si es eso, elegilo de ahí; si es otra cosa, escribilo de otra forma.');
         avisoOtro.append(botonUsar(quisoDecir));
+      } else if (window.sinSentido && window.sinSentido(seleccion.nombre)) {
+        // lo mismo que el servidor: ni en broma («jajaja», «asdf») ni groserías
+        ok = marcar('objeto', 'mal', window.sinSentido(seleccion.nombre) === 'grosero'
+          ? 'Revisá lo que escribiste: tiene palabras que no corresponden.'
+          : 'Revisá lo que escribiste: no parece escrito en serio.');
       } else {
         ok = marcar('objeto', 'ok', 'Otro: «' + seleccion.nombre + '»');
       }
@@ -833,11 +839,21 @@ lista va por «Otro». La misma ventana, con un solo objeto, sirve para «Editar
     ok = (cantidadValida(n)
       ? marcar('cantidad', 'ok', 'Cantidad: ' + n)
       : marcar('cantidad', 'mal', 'La cantidad tiene que ser un número entero de 1 a ' + MAX_CANT)) && ok;
+    // el detalle es opcional: solo aparece en los controles si está mal
+    const tipoDetalle = window.sinSentido && detalle.value.trim() ? window.sinSentido(detalle.value) : null;
+    const filaDetalle = document.querySelector('#chequeos [data-regla="detalle"]');
+    filaDetalle.hidden = !tipoDetalle;
+    if (tipoDetalle) {
+      marcar('detalle', 'mal', tipoDetalle === 'grosero' ? 'Revisá el detalle: tiene palabras que no corresponden.'
+        : 'Revisá el detalle: no parece escrito en serio.');
+      ok = false;
+    }
     guardar.disabled = !ok;
     guardar.textContent = editando >= 0 ? 'Guardar cambios' : seleccion.nuevo && seleccion.nombre ? 'Agregar «' + seleccion.nombre + '»' : 'Agregar';
     return ok;
   }
   cant.addEventListener('input', () => { if (vista === 'uno') revisar(); });
+  detalle.addEventListener('input', () => { if (vista === 'uno') revisar(); });
 
   function guardarUno() {
     if (!revisar()) return;

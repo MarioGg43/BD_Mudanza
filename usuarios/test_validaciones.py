@@ -19,14 +19,35 @@ class ReglasTest(TestCase):
 
     def test_dni(self):
         self.assertEqual(v.dni(' 42123456 '), 42123456)
-        self.assertEqual(v.dni(1234567), 1234567)
-        self.rechaza(v.dni, '', '42.123.456', '1231235678', '123456', '42a23456')
+        self.assertEqual(v.dni(5123456), 5123456)
+        self.rechaza(v.dni, '', '42.123.456', '1231235678', '123456', '42a23456',
+                     '11111111', '12345678', '1234567', '87654321')  # todos iguales o de corrido: no es real
 
     def test_nombre_y_apellido(self):
         self.assertEqual(v.persona('  maría   de la paz '), 'María de la Paz')
         self.assertEqual(v.persona("o'brien"), "O'Brien")
         self.assertEqual(v.persona('pérez-gómez'), 'Pérez-Gómez')
         self.rechaza(v.persona, '', 'mario12', 'flores123', 'a', 'aaaa', 'Bcdfg', 'Juan_Carlos', 'x' * 51)
+
+    def test_textos_sin_sentido_y_malas_palabras(self):
+        for texto in ('jajaja', 'ja ja ja', 'jejeje', 'jjjj', 'asdf', 'asdasdasd', 'xdxd', 'pfff', 'sdfgh'):
+            self.assertEqual(v.sin_sentido(texto), 'en_broma', texto)
+        for texto in ('puto', 'put0', 'PUUUTO', 'hijo de puta', 'Boludo', 'la concha de tu madre', 'idiota'):
+            self.assertEqual(v.sin_sentido(texto), 'grosero', texto)
+        # palabras de verdad que contienen alguna de esas letras, y nombres y calles comunes
+        for texto in ('computadora', 'vehículo', 'cálculo', 'ortopedia', 'Carlos III', 'Av. Belgrano 1250', 'Schmidt',
+                      'Lynch', 'Concha', 'Gil', 'Liberty', 'Wright', 'Mississippi', 'Ñuñorco', 'Huaytiquina',
+                      'Rosario de la Frontera', 'Faltas sin aviso.', 'Piano vertical'):
+            self.assertIsNone(v.sin_sentido(texto), texto)
+
+    def test_cada_campo_los_frena(self):
+        self.rechaza(v.persona, 'Jajaja', 'Boludo', 'Asdf')
+        self.rechaza(v.nombre_de_algo, 'jajaja', 'Mierda', 'qwerty')
+        self.rechaza(v.texto_con_sentido, 'jajaja jaja', 'sos un idiota', 'asdasdasd')
+        with self.assertRaisesMessage(v.DatoInvalido, 'Revisá el nombre: tiene palabras que no corresponden.'):
+            v.persona('Puto')
+        with self.assertRaisesMessage(v.DatoInvalido, 'Revisá el motivo: no parece escrito en serio.'):
+            v.texto_con_sentido('jajajaja', 'el motivo')
 
     def test_telefono(self):
         self.assertEqual(v.telefono('387 4112233'), '387 4112233')

@@ -144,6 +144,18 @@ class FotoYRecargoTest(RelevamientoTest):
                 reglas.poner_recargo(self.p.pk, admin, monto, motivo)
             self.assertIn(campo, ctx.exception.errores)
 
+    def test_el_monto_se_escribe_como_en_pesos(self):
+        self.empezar()
+        self.entrar(ADMIN)
+        r = self.client.get(f'/pedidos/{self.p.pk}/')
+        self.assertContains(r, 'placeholder="Ej.: 20.000"')                  # sin recargo: el ejemplo en gris
+        self.assertContains(r, '<span class="input-group-text">$</span>', html=True)
+        for escrito, monto in (('20.000', 20000), ('$ 1.500', 1500), ('', 0)):
+            self.client.post(f'/pedidos/{self.p.pk}/recargo/', {'monto': escrito, 'motivo': 'Escaleras sin ascensor'})
+            self.assertEqual(Pedido.objects.get(pk=self.p.pk).recargo, monto, escrito)
+        self.client.post(f'/pedidos/{self.p.pk}/recargo/', {'monto': '20.000', 'motivo': 'Escaleras sin ascensor'})
+        self.assertContains(self.client.get(f'/pedidos/{self.p.pk}/'), 'value="20.000"')
+
     def test_el_cliente_y_el_chofer_no_ponen_recargo(self):
         self.empezar()
         for dni in (40987654, 29876543):

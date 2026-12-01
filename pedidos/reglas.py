@@ -24,9 +24,16 @@ MAX_OBSERVACION = 200
 
 
 def _con_palabras(texto):
-    """Un motivo u observación con sentido: al menos 3 letras y no «aaaa» ni «.....»."""
-    from usuarios.validaciones import letras, repite_letras
-    return letras(texto) >= 3 and not repite_letras(texto, 4)
+    """Un motivo u observación con sentido: al menos 3 letras, no «aaaa» ni «.....», y sin malas palabras
+    ni cosas escritas en broma («jajaja», «asdf»)."""
+    from usuarios.validaciones import letras, repite_letras, sin_sentido
+    return letras(texto) >= 3 and not repite_letras(texto, 4) and not sin_sentido(texto)
+
+
+def _que_falla(texto, que, si_no):
+    """El mensaje que corresponde: si es grosero o en broma, eso; si no, el de siempre (`si_no`)."""
+    from usuarios.validaciones import mensaje_sin_sentido
+    return mensaje_sin_sentido(texto, que) or si_no
 
 
 def tiene_pedidos_activos(**filtro):
@@ -144,7 +151,7 @@ def cerrar_dias(usuario, desde, hasta, motivo):
     elif hasta > hoy + timedelta(days=MAX_DIAS_ADELANTO):
         errores['hasta'] = 'Se puede cerrar con un año de anticipación como máximo.'
     if not _con_palabras(motivo):
-        errores['motivo'] = 'Escribí el motivo con palabras, por ejemplo: Día libre.'
+        errores['motivo'] = _que_falla(motivo, 'el motivo', 'Escribí el motivo con palabras, por ejemplo: Día libre.')
     elif len(motivo) > 60:
         errores['motivo'] = 'El motivo puede tener hasta 60 caracteres.'
     if errores:
@@ -187,7 +194,7 @@ def _validar_direcciones(origen, destino, errores):
         elif len(valor) > MAX_DIRECCION:
             errores[campo] = f'La dirección de {nombre} puede tener hasta {MAX_DIRECCION} caracteres.'
         elif len(valor.strip()) < 5 or not _con_palabras(valor):
-            errores[campo] = f'Escribí la dirección de {nombre} con la calle y el número.'
+            errores[campo] = _que_falla(valor, f'la dirección de {nombre}', f'Escribí la dirección de {nombre} con la calle y el número.')
     if origen and destino and origen.lower() == destino.lower():
         errores['destino'] = 'El destino tiene que ser distinto del origen.'
 
@@ -254,6 +261,11 @@ def clave_objeto(texto):
             p = p[:-1]
         palabras.append(p)
     return ' '.join(palabras)
+
+
+def _sin_sentido(texto):
+    from usuarios.validaciones import sin_sentido
+    return sin_sentido(texto)
 
 
 SEP_OTRO = ' — '  # en la observación de «Otro»: el nombre de lo que es, y después el detalle
@@ -337,6 +349,8 @@ def _validar_items(items, errores):
             errores['inventario'] = f'Ya agregaste «{objeto}»: sumá la cantidad en una sola fila.'
         elif len(observacion) > MAX_OBSERVACION:
             errores['inventario'] = f'Objeto {n}: la observación puede tener hasta {MAX_OBSERVACION} caracteres.'
+        elif observacion and _sin_sentido(observacion):
+            errores['inventario'] = f'Objeto {n}: ' + _que_falla(observacion, 'lo que escribiste', '')
         elif not 1 <= cantidad <= MAX_CANTIDAD:
             errores['inventario'] = f'Objeto {n}: la cantidad va de 1 a {MAX_CANTIDAD}.'
         else:
@@ -656,7 +670,7 @@ def anular(id_pedido, usuario, motivo):
     if not 5 <= len(motivo) <= 200:
         raise ErrorPedido({'motivo': 'El motivo tiene que tener entre 5 y 200 caracteres.'})
     if not _con_palabras(motivo):
-        raise ErrorPedido({'motivo': 'Escribí el motivo con palabras (al menos 3 letras).'})
+        raise ErrorPedido({'motivo': _que_falla(motivo, 'el motivo', 'Escribí el motivo con palabras (al menos 3 letras).')})
     with transaction.atomic():
         pedido = _pasar_a(id_pedido, 'anular')
         pedido.fecha_anulacion = timezone.now()
@@ -840,7 +854,7 @@ def reprogramar(id_pedido, usuario, fecha, hora, patente, motivo, observacion=''
     elif motivo == 'Otro' and len(observacion) < 5:
         errores['observacion'] = 'Con «Otro», contá el motivo (5 caracteres o más).'
     elif observacion and not _con_palabras(observacion):
-        errores['observacion'] = 'Escribí la observación con palabras (al menos 3 letras).'
+        errores['observacion'] = _que_falla(observacion, 'la observación', 'Escribí la observación con palabras (al menos 3 letras).')
     if len(observacion) > MAX_OBSERVACION:
         errores['observacion'] = f'La observación puede tener hasta {MAX_OBSERVACION} caracteres.'
     if errores:
@@ -1048,12 +1062,23 @@ def _hay_de_mas(items, reales, nuevos):
 ESTADOS_CON_RECARGO = (Pedido.CONFIRMADO, Pedido.FINALIZADO)
 
 
+def _a_pesos(valor):
+    """Un monto como lo escribe la gente: «20.000» o «$ 1.500» (los puntos son de miles y la coma, de
+    los centavos). Vacío es 0. Un número que ya viene como número se usa tal cual."""
+    if valor in (None, ''):
+        return Decimal('0')
+    if isinstance(valor, (int, float, Decimal)):
+        return Decimal(str(valor))
+    texto = str(valor).replace('$', '').replace(' ', '').replace('.', '').replace(',', '.')
+    return Decimal(texto or '0')
+
+
 def poner_recargo(id_pedido, usuario, monto, motivo=''):
     """El administrador decide el recargo con lo que encontró el chofer (las diferencias y las fotos).
     Con 0 se saca. Se puede desde que la mudanza empezó, y también después de finalizada."""
     motivo = ' '.join((motivo or '').split())
     try:
-        monto = Decimal(str(monto if monto not in (None, '') else 0))
+        monto = _a_pesos(monto)
     except (InvalidOperation, ValueError):
         monto = Decimal('-1')
     errores = {}
@@ -1062,7 +1087,7 @@ def poner_recargo(id_pedido, usuario, monto, motivo=''):
     elif monto > 0 and not 5 <= len(motivo) <= MAX_OBSERVACION:
         errores['motivo'] = 'Contá por qué se cobra el recargo (de 5 a 200 caracteres).'
     elif monto > 0 and not _con_palabras(motivo):
-        errores['motivo'] = 'Escribí el motivo del recargo con palabras (al menos 3 letras).'
+        errores['motivo'] = _que_falla(motivo, 'el motivo', 'Escribí el motivo del recargo con palabras (al menos 3 letras).')
     if errores:
         raise ErrorPedido(errores)
     with transaction.atomic():

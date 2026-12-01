@@ -3,6 +3,7 @@ Las usan los formularios de Django, las operaciones de usuarios y la API de Reac
 regla se escribe una sola vez. En el navegador, validar.js hace lo mismo mientras se escribe;
 esto es la segunda barrera, por si alguien se lo saltea."""
 import re
+import unicodedata
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
@@ -11,6 +12,70 @@ LETRA = 'A-Za-zÁÉÍÓÚÜÑáéíóúüñ'
 PERSONA = re.compile(rf"^[{LETRA}]+(?:[ '\-][{LETRA}]+)*$")
 PATENTE = re.compile(r'^(?:[A-Z]{2}-?\d{3}-?[A-Z]{2}|[A-Z]{3}-?\d{3})$')
 MINUSCULAS = {'de', 'del', 'la', 'las', 'los', 'y'}
+
+
+# Palabras que no corresponden en el sistema de una empresa. Se comparan enteras, sin tildes ni mayúsculas,
+# sin letras estiradas («puuuto») y con los números que se usan para disimularlas («put0»). Enteras para no
+# frenar palabras de verdad que las contienen: «computadora», «vehículo», «ortopedia».
+GROSERIAS = {
+    'puto', 'puta', 'putos', 'putas', 'putita', 'putito', 'mierda', 'mierdas', 'mierdoso', 'boludo', 'boluda',
+    'boludos', 'boludas', 'boludez', 'pelotudo', 'pelotuda', 'pelotudos', 'pelotudas', 'pelotudez', 'conchudo',
+    'conchuda', 'conchudos', 'carajo', 'chota', 'chotas', 'choto', 'verga', 'vergas', 'pija', 'pijas', 'culo',
+    'culos', 'orto', 'ortos', 'hdp', 'lpm', 'ctm', 'trolo', 'trola', 'trolos', 'mogolico', 'mogolica', 'idiota',
+    'idiotas', 'imbecil', 'imbeciles', 'estupido', 'estupida', 'estupidos', 'garcha', 'poronga', 'culiado',
+    'culiao', 'pajero', 'pajera', 'cagada', 'fuck', 'shit', 'bitch',
+}
+FRASES_GROSERAS = ('hijo de puta', 'hija de puta', 'la concha de')
+# filas del teclado escritas de corrido: «asdf», «qwer»… (sin las que aparecen en palabras reales)
+TECLADO = ('qwer', 'asdf', 'sdfg', 'dfgh', 'fghj', 'ghjk', 'hjkl', 'zxcv', 'xcvb', 'cvbn', 'vbnm', 'tyui', 'yuio',
+           'uiop', 'asdasd')
+DISFRAZ = str.maketrans({'0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '@': 'a', '$': 's'})
+
+
+def _normal(texto):
+    t = unicodedata.normalize('NFKD', texto or '').encode('ascii', 'ignore').decode().lower()
+    return t
+
+
+def sin_sentido(texto):
+    """'grosero' si tiene malas palabras; 'en_broma' si parece risa o teclas al azar («jajaja», «jjjj»,
+    «asdf», «xdxd»); None si está bien."""
+    t = _normal(texto)
+    palabras = []
+    for p in re.findall(r'[a-z0-9@$]+', t):
+        if re.search('[a-z]', p):
+            palabras.append(p.translate(DISFRAZ))
+    estirada = lambda p: re.sub(r'(.)\1+', r'\1', p)  # «puuuuto» → «puto»
+    if any(estirada(p) in {estirada(g) for g in GROSERIAS} for p in palabras):
+        return 'grosero'
+    seguido = ' '.join(estirada(p) for p in palabras)
+    if any(f in seguido for f in FRASES_GROSERAS):
+        return 'grosero'
+    junto = ''.join(palabras)
+    if any(k in junto for k in TECLADO):
+        return 'en_broma'
+    # risa: «jajaja», «jeje je», «ahahah»; o un pedazo de 2 o 3 letras repetido 3 veces («asdasdasd»)
+    if re.search(r'(?:j[aeiou]|h[aeiou]|[aeiou]j|[aeiou]h){3,}', junto):
+        return 'en_broma'
+    for p in palabras:
+        letras_p = re.sub('[^a-z]', '', p)
+        if re.search(r'([a-z]{2,3})\1{2,}', letras_p):
+            return 'en_broma'
+        if re.search(r'[bcdfghjklmnpqrstvwxz]{5,}', letras_p):      # cinco consonantes seguidas: «sdfgh»
+            return 'en_broma'
+        if len(letras_p) >= 4 and not re.search('[aeiouy]', letras_p):  # sin vocales: «xdxd», «pfff»
+            return 'en_broma'
+    return None
+
+
+def mensaje_sin_sentido(texto, que):
+    """El aviso para la persona, o '' si el texto está bien. `que` va con el artículo: «el nombre»."""
+    tipo = sin_sentido(texto)
+    if tipo == 'grosero':
+        return f'Revisá {que}: tiene palabras que no corresponden.'
+    if tipo:
+        return f'Revisá {que}: no parece escrito en serio.'
+    return ''
 
 
 class DatoInvalido(ValueError):
@@ -35,6 +100,9 @@ def dni(valor):
         raise DatoInvalido('El DNI lleva solo números, sin puntos ni espacios.')
     if not 7 <= len(texto.lstrip('0')) <= 8:
         raise DatoInvalido('El DNI tiene 7 u 8 números.')
+    numeros = texto.lstrip('0')
+    if len(set(numeros)) == 1 or numeros in '1234567890' or numeros in '9876543210':
+        raise DatoInvalido('Revisá el DNI: no parece un DNI real.')
     return int(texto)
 
 
@@ -50,8 +118,8 @@ def persona(valor, que='nombre'):
         raise DatoInvalido(f'El {que} tiene que tener al menos 2 letras.')
     if len(texto) > 50:
         raise DatoInvalido(f'El {que} puede tener hasta 50 caracteres.')
-    if repite_letras(texto) or not re.search('[aeiouáéíóúü]', texto, re.IGNORECASE):
-        raise DatoInvalido(f'Revisá el {que}: no parece un {que} real.')
+    if repite_letras(texto) or not re.search('[aeiouáéíóúü]', texto, re.IGNORECASE) or sin_sentido(texto):
+        raise DatoInvalido(mensaje_sin_sentido(texto, f'el {que}') or f'Revisá el {que}: no parece un {que} real.')
     palabras = texto.split(' ')
     return ' '.join(p.lower() if i and p.lower() in MINUSCULAS else _capitalizar(p) for i, p in enumerate(palabras))
 
@@ -102,6 +170,8 @@ def nombre_de_algo(valor, que='nombre', minimo=2, maximo=100):
         raise DatoInvalido(f'El {que} puede tener hasta {maximo} caracteres.')
     if repite_letras(texto, 4):
         raise DatoInvalido(f'Revisá el {que}: tiene una letra repetida muchas veces.')
+    if sin_sentido(texto):
+        raise DatoInvalido(mensaje_sin_sentido(texto, f'el {que}'))
     return texto
 
 
@@ -110,6 +180,8 @@ def texto_con_sentido(valor, que='el texto', minimo_letras=3):
     texto = ' '.join((valor or '').split())
     if letras(texto) < minimo_letras or repite_letras(texto, 4):
         raise DatoInvalido(f'Escribí {que} con palabras (al menos {minimo_letras} letras).')
+    if sin_sentido(texto):
+        raise DatoInvalido(mensaje_sin_sentido(texto, que))
     return texto
 
 

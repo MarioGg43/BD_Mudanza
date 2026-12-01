@@ -1,5 +1,6 @@
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from datetime import timedelta
 
 from django import forms
@@ -210,12 +211,14 @@ class PedidoForm(forms.Form):
         texto = ' '.join((self.cleaned_data.get(f'localidad_{lado}') or '').split())
         if validaciones.letras(texto) < 3 or validaciones.repite_letras(texto, 4):
             raise forms.ValidationError('Escribí la localidad, por ejemplo Cerrillos.')
+        if validaciones.sin_sentido(texto):
+            raise forms.ValidationError(validaciones.mensaje_sin_sentido(texto, 'la localidad'))
         return provincias.localidad_prolija(texto, self.cleaned_data.get(f'provincia_{lado}'))
 
     def _limpiar_calle(self, lado):
         texto = ' '.join((self.cleaned_data.get(f'calle_{lado}') or '').split())
         if len(texto) < 3 or not reglas._con_palabras(texto):
-            raise forms.ValidationError('Escribí la calle y el número, por ejemplo Av. Belgrano 1250.')
+            raise forms.ValidationError(reglas._que_falla(texto, 'la calle', 'Escribí la calle y el número, por ejemplo Av. Belgrano 1250.'))
         return texto
 
     def clean_localidad_origen(self):
@@ -422,6 +425,29 @@ def crear_cliente(datos):
 PRECIO_MINIMO_PRINCIPAL, PRECIO_MAXIMO = 1000, 100000000
 
 
+class CampoPesos(forms.DecimalField):
+    """Un monto como lo escribe la gente: «185.000» o «$ 1.500» (los puntos son de miles). Se muestra igual,
+    con el signo $ al lado (pedidos/_campo_pesos.html) y los puntos que pone pesos.js mientras se escribe."""
+    widget = forms.TextInput
+
+    def to_python(self, valor):
+        if isinstance(valor, str):
+            valor = valor.replace('$', '').replace(' ', '').replace('.', '').replace(',', '.')
+        return super().to_python(valor)
+
+    def prepare_value(self, valor):
+        try:
+            return f'{Decimal(valor):,.0f}'.replace(',', '.') if valor not in (None, '') else ''
+        except (InvalidOperation, ValueError, TypeError):
+            return valor
+
+    def widget_attrs(self, widget):
+        attrs = super().widget_attrs(widget)
+        attrs.pop('step', None)
+        attrs.update({'inputmode': 'numeric', 'autocomplete': 'off', 'data-pesos': '', 'placeholder': 'Ej.: 185.000'})
+        return attrs
+
+
 class ServicioForm(forms.ModelForm):
     """Los datos del servicio. Sus materiales van aparte: en la pantalla de Django con
     MaterialesServicioFormSet; en la API de React, con ServicioTextoForm."""
@@ -429,7 +455,8 @@ class ServicioForm(forms.ModelForm):
     class Meta:
         model = Servicio
         fields = ['Tipo_servicio', 'Categoria', 'Precio_base', 'Duracion_horas', 'Activo']
-        labels = {'Tipo_servicio': 'Tipo de servicio', 'Precio_base': 'Precio base ($)'}
+        field_classes = {'Precio_base': CampoPesos}
+        labels = {'Tipo_servicio': 'Tipo de servicio', 'Precio_base': 'Precio base'}
         help_texts = {'Categoria': 'El cliente elige un principal por pedido y, si quiere, le suma adicionales. '
                                    'El principal se cobra con un recargo según el camión (Mediano +25 %, '
                                    'Grande +50 %); los adicionales, a su precio.',
@@ -440,7 +467,7 @@ class ServicioForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['Precio_base'].required = False  # en los adicionales puede quedar en 0
         self.fields['Duracion_horas'].widget.attrs.update(min=reglas.MIN_HORAS, max=reglas.MAX_HORAS)
-        self.fields['Precio_base'].widget.attrs.update(min=0, max=100000000)
+        self.fields['Precio_base'].widget.attrs.pop('min', None)
         con_bootstrap(self)
         self.fields['Activo'].widget.attrs['class'] = 'form-check-input'
 

@@ -11,7 +11,7 @@
                 {{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">Activo (se ofrece al registrar pedidos)</label>
             {% else %}
                 <label for="{{ field.id_for_label }}" class="form-label fw-semibold">{{ field.label }}</label>
-                {{ field }}
+                {% if field.name == 'Precio_base' %}<div class="input-group"><span class="input-group-text">$</span>{{ field }}</div>{% else %}{{ field }}{% endif %}
                 {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
             {% endif %}
             {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.as_text }}</div>{% endif %}

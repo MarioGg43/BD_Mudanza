@@ -14,6 +14,43 @@
   const repite = (t, veces) => new RegExp(`([${LETRA}])\\1{${veces - 1},}`, 'i').test(t);
   const miles = (n) => Number(n).toLocaleString('es-AR');
 
+  // ---- textos sin sentido y malas palabras: la misma regla que validaciones.sin_sentido del servidor ----
+  // (las palabras se comparan enteras: «computadora» o «vehículo» pasan; «put0» o «puuuto» no)
+  const GROSERIAS = ['puto', 'puta', 'putos', 'putas', 'putita', 'putito', 'mierda', 'mierdas', 'mierdoso', 'boludo',
+    'boluda', 'boludos', 'boludas', 'boludez', 'pelotudo', 'pelotuda', 'pelotudos', 'pelotudas', 'pelotudez',
+    'conchudo', 'conchuda', 'conchudos', 'carajo', 'chota', 'chotas', 'choto', 'verga', 'vergas', 'pija', 'pijas',
+    'culo', 'culos', 'orto', 'ortos', 'hdp', 'lpm', 'ctm', 'trolo', 'trola', 'trolos', 'mogolico', 'mogolica',
+    'idiota', 'idiotas', 'imbecil', 'imbeciles', 'estupido', 'estupida', 'estupidos', 'garcha', 'poronga', 'culiado',
+    'culiao', 'pajero', 'pajera', 'cagada', 'fuck', 'shit', 'bitch'];
+  const FRASES_GROSERAS = ['hijo de puta', 'hija de puta', 'la concha de'];
+  const TECLADO = ['qwer', 'asdf', 'sdfg', 'dfgh', 'fghj', 'ghjk', 'hjkl', 'zxcv', 'xcvb', 'cvbn', 'vbnm', 'tyui', 'yuio',
+    'uiop', 'asdasd'];
+  const DISFRAZ = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', '@': 'a', $: 's' };
+  const estirada = (p) => p.replace(/(.)\1+/g, '$1');
+  const GROSERAS = new Set(GROSERIAS.map(estirada));
+  function sinSentido(texto) {
+    const t = (texto || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const palabras = (t.match(/[a-z0-9@$]+/g) || []).filter((p) => /[a-z]/.test(p))
+      .map((p) => p.replace(/[0134@5$]/g, (ch) => DISFRAZ[ch]));
+    if (palabras.some((p) => GROSERAS.has(estirada(p)))) return 'grosero';
+    const seguido = palabras.map(estirada).join(' ');
+    if (FRASES_GROSERAS.some((f) => seguido.includes(f))) return 'grosero';
+    const junto = palabras.join('');
+    if (TECLADO.some((k) => junto.includes(k))) return 'en_broma';
+    if (/(?:j[aeiou]|h[aeiou]|[aeiou]j|[aeiou]h){3,}/.test(junto)) return 'en_broma';
+    for (const p of palabras) {
+      const l = p.replace(/[^a-z]/g, '');
+      if (/([a-z]{2,3})\1{2,}/.test(l) || /[bcdfghjklmnpqrstvwxz]{5,}/.test(l) || (l.length >= 4 && !/[aeiouy]/.test(l))) return 'en_broma';
+    }
+    return null;
+  }
+  function mensajeSinSentido(texto, que) {
+    const tipo = sinSentido(texto);
+    if (tipo === 'grosero') return `Revisá ${que}: tiene palabras que no corresponden.`;
+    return tipo ? `Revisá ${que}: no parece escrito en serio.` : '';
+  }
+  window.sinSentido = sinSentido;  // la usa también la ventana de objetos del pedido
+
   // ---- estilos (sirven igual en las pantallas con Bootstrap y en las de Tailwind) ----
   const estilo = document.createElement('style');
   estilo.textContent = `
@@ -165,6 +202,10 @@
       case 'dni':
         if (!/^\d+$/.test(v)) return 'El DNI lleva solo números, sin puntos ni espacios.';
         if (v.replace(/^0+/, '').length < 7 || v.length > 8) return 'El DNI tiene 7 u 8 números.';
+        {
+          const n = v.replace(/^0+/, '');
+          if (new Set(n).size === 1 || '1234567890'.includes(n) || '9876543210'.includes(n)) return 'Revisá el DNI: no parece un DNI real.';
+        }
         break;
       case 'persona': {
         const q = que(c);
@@ -173,6 +214,7 @@
         if (letras(t) < 2) return `El ${q} tiene que tener al menos 2 letras.`;
         if (t.length > 50) return `El ${q} puede tener hasta 50 caracteres.`;
         if (repite(t, 3) || !/[aeiouáéíóúü]/i.test(t)) return `Revisá el ${q}: no parece un ${q} real.`;
+        if (sinSentido(t)) return mensajeSinSentido(t, `el ${q}`);
         break;
       }
       case 'telefono': {
@@ -218,16 +260,20 @@
         const minimo = Number(c.dataset.minLetras || 2);
         if (letras(v) < minimo) return `Tiene que tener al menos ${minimo} letras.`;
         if (repite(v, 4)) return 'Revisá: tiene una letra repetida muchas veces.';
+        if (sinSentido(v)) return mensajeSinSentido(v, 'lo que escribiste');
         break;
       }
       case 'texto':
         if (letras(v) < 3 || repite(v, 4)) return 'Escribilo con palabras (al menos 3 letras).';
+        if (sinSentido(v)) return mensajeSinSentido(v, 'lo que escribiste');
         break;
       case 'direccion':
         if (letras(v) < 3 || repite(v, 4)) return 'Escribí la calle y el número, por ejemplo Av. Belgrano 1250.';
+        if (sinSentido(v)) return mensajeSinSentido(v, 'la calle');
         break;
       case 'localidad':
         if (letras(v) < 3 || repite(v, 4)) return 'Escribí la localidad, por ejemplo Cerrillos.';
+        if (sinSentido(v)) return mensajeSinSentido(v, 'la localidad');
         break;
       case 'numero': {
         if (c.validity && c.validity.badInput) return 'Escribí solo números.';
@@ -350,6 +396,14 @@
   // ---- eventos (en el documento, así sirven también para los campos que se agregan después) ----
   document.addEventListener('beforeinput', teclaNumero, true);
   document.addEventListener('beforeinput', teclaTexto, true);
+
+  // los montos en pesos (data-pesos): solo números, con los puntos de miles mientras se escribe (20000 → 20.000)
+  document.addEventListener('input', (e) => {
+    const c = e.target;
+    if (!(c instanceof HTMLInputElement) || c.dataset.pesos === undefined) return;
+    const digitos = c.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9);
+    c.value = digitos ? Number(digitos).toLocaleString('es-AR') : '';
+  }, true);
 
   document.addEventListener('input', (e) => {
     const c = e.target;

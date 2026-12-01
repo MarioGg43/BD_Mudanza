@@ -102,3 +102,46 @@ class RevisionTest(BaseVistas):
     def test_las_pantallas_del_personal_tienen_icono(self):
         self.entrar(ADMIN)
         self.assertContains(self.client.get('/tablero/'), 'rel="icon"')
+
+
+class TextosYPesosTest(BaseVistas):
+    """Los textos sin sentido o groseros se frenan en todas las pantallas; los pesos se escriben con puntos."""
+
+    def test_el_registro_frena_nombres_en_broma_y_dni_de_corrido(self):
+        r = self.client.post('/registro/', {'dni': '12345678', 'apellido': 'Jajaja', 'nombre': 'Puto',
+                                             'correo': 'nuevo@ejemplo.com', 'telefono': '387 4112233',
+                                             'clave': 'Clave.123', 'clave2': 'Clave.123'})
+        self.assertContains(r, 'Revisá el DNI: no parece un DNI real.')
+        self.assertContains(r, 'Revisá el apellido: no parece escrito en serio.')
+        self.assertContains(r, 'Revisá el nombre: tiene palabras que no corresponden.')
+
+    def test_otro_y_su_detalle_tampoco(self):
+        from usuarios.models import Objeto
+        otro = Objeto.objects.get(nom_objeto='Otro')
+        with self.assertRaises(reglas.ErrorPedido) as ctx:
+            reglas.registrar_pedido(self.cliente, timezone.localdate() + timedelta(days=3), time(9, 0),
+                                    'Av. Belgrano 100, Salta', 'Mitre 50, Cerrillos, Salta', self.local.pk, 'AD-321-JK',
+                                    [{'objeto': otro, 'cantidad': 1, 'observacion': 'jajaja'}])
+        self.assertIn('no parece escrito en serio', ctx.exception.errores['inventario'])
+        with self.assertRaises(reglas.ErrorPedido) as ctx:
+            reglas.registrar_pedido(self.cliente, timezone.localdate() + timedelta(days=3), time(9, 0),
+                                    'Av. Belgrano 100, Salta', 'Mitre 50, Cerrillos, Salta', self.local.pk, 'AD-321-JK',
+                                    [{'objeto': Objeto.objects.get(nom_objeto='Cajas'), 'cantidad': 1, 'observacion': 'una mierda'}])
+        self.assertIn('tiene palabras que no corresponden', ctx.exception.errores['inventario'])
+
+    def test_el_motivo_de_anular(self):
+        p = self.pedido_de(self.cliente, dias=3)
+        with self.assertRaises(reglas.ErrorPedido) as ctx:
+            reglas.anular(p.pk, Usuario.objects.get(DNI=ADMIN), 'jajajaja no va')
+        self.assertEqual(ctx.exception.errores['motivo'], 'Revisá el motivo: no parece escrito en serio.')
+
+    def test_el_precio_base_con_puntos(self):
+        f = ServicioForm({'Tipo_servicio': 'Flete express', 'Categoria': 'Principal', 'Precio_base': '$ 95.000',
+                          'Duracion_horas': 5, 'Activo': True})
+        self.assertTrue(f.is_valid(), f.errors)
+        self.assertEqual(f.cleaned_data['Precio_base'], 95000)
+        html = str(ServicioForm(instance=self.local)['Precio_base'])
+        self.assertIn('value="185.000"', html)
+        self.assertIn('data-pesos', html)
+        self.entrar(ADMIN)
+        self.assertContains(self.client.get(f'/servicios/{self.local.pk}/editar/'), '<span class="input-group-text">$</span>', html=True)

@@ -117,6 +117,12 @@ class VehiculoForm(forms.ModelForm):
                 raise forms.ValidationError('Ya hay un vehículo con esa patente.')
         return patente
 
+    def clean_observaciones(self):
+        texto = ' '.join((self.cleaned_data.get('observaciones') or '').split())
+        if texto:
+            texto = validaciones.para_form(validaciones.texto_con_sentido, texto, 'las observaciones')
+        return texto or None
+
     def clean_marca_modelo(self):
         return validaciones.para_form(validaciones.nombre_de_algo, self.cleaned_data['marca_modelo'],
                                       'marca y modelo', minimo=3)
